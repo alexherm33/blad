@@ -19,19 +19,26 @@
     <div id="tabs" class="tabs" role="tablist" aria-label="Open documents"></div>
     <button id="new-tab" class="new-tab" type="button" aria-label="Open a PDF" title="Open a PDF (Ctrl+O)" data-icon="plus"></button>
     <div class="drag"></div>
+    <button id="update" class="update-button" type="button" data-icon="update" hidden><span></span></button>
+    <span id="update-news" class="sr" role="status"></span>
     <button id="timer" class="timer-button" type="button" popovertarget="timer-panel" aria-label="Focus timer" title="Focus timer" data-icon="timer"><span id="timer-left" hidden></span></button>
   </header>
 
   <main id="home" class="home">
     <section class="counter" aria-label="Start">
       <h1>Blad</h1>
-      <p>Read, mark up, fill in and sign PDFs. Everything stays on this computer.</p>
+      <p>Read, mark up, fill in and sign PDFs. Your documents stay on this computer.</p>
       <button id="open" class="button primary" type="button" data-icon="file">Open a PDF</button>
       <button id="combine" class="button" type="button" data-icon="combine">Combine files into one PDF</button>
       <div class="counter-foot">
         <span id="theme-label">Theme</span>
         <button id="theme" class="button theme-button" type="button" aria-labelledby="theme-label theme" aria-haspopup="dialog"></button>
         <button id="default-app" class="link" type="button">Always open PDFs with Blad</button>
+        <div class="updates">
+          <span id="version">Blad</span>
+          <button id="update-check" class="link" type="button">Check for updates</button>
+          <label><input id="auto-update" type="checkbox"><span>Look for updates automatically</span></label>
+        </div>
       </div>
     </section>
     <section class="ledger" aria-labelledby="ledger-title">
@@ -75,7 +82,9 @@
     </details>
   </section>
 
-  <div id="frames" class="frames"></div>
+  <div id="frames" class="frames">
+    <div id="divider" class="divider" role="separator" aria-orientation="vertical" aria-label="Divider between the two documents" title="Drag to share out the room. Double-click for equal halves." tabindex="0" hidden></div>
+  </div>
   <div id="drop-hint" class="drop-hint" hidden><span>Drop to open</span></div>
   <div id="print-area" tabindex="-1"></div>
 </body>

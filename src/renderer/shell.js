@@ -1,14 +1,22 @@
 import { ask, el, isTyping } from './dom.js';
 import { fillIcons, icon } from './icons.js';
 import { arrangeFiles } from './combine.js';
+import { fraction, watchDivider } from './divider.js';
 import { chooseTheme, miniature, themeName, wear } from './themes.js';
 import { moveScene } from './scenes.js';
 import { closeTimer, startTimer } from './timer.js';
+import { startUpdates } from './updates.js';
 
 const { blad } = window;
 const $ = (id) => document.getElementById(id);
 const tabs = [];
 let active = null;
+/** Two documents side by side: { left, right, last }, or null. `active` has the keys, `last` is its half. */
+let split = null;
+/** Narrower than this, only the document in use is shown. */
+const roomy = matchMedia('(min-width: 760px)');
+/** Set while Tab is down: then it is the user who moves the keys to another frame. */
+let tabbing = false;
 /** Counts the times the user went to a tab. Opening files doesn't take someone away from the tab they chose meanwhile. */
 let choices = 0;
 let settings = await blad.getSettings();
@@ -35,6 +43,7 @@ function createTab(file, { show = true, at = tabs.length } = {}) {
   tabs.splice(at, 0, tab);
   label(tab);
   if (show) activate(tab);
+  else layout();
   frame.src = 'viewer/viewer.html';
   $('frames').append(frame);
   return tab;
@@ -55,25 +64,157 @@ function choose(tab) {
   activate(tab);
 }
 
-function activate(tab) {
+const inPair = (tab) => Boolean(split) && (tab === split.left || tab === split.right);
+const partner = (tab) => (tab === split.left ? split.right : split.left);
+
+/** `aside` shows a document on its own without giving it a half, for a question about it. */
+function activate(tab, { keys = true, aside = false } = {}) {
   if (active === tab) return;
-  active?.api?.onHide();
+  const old = active;
+  if (split && tab && !aside && !inPair(tab)) split[split.last] = tab; // A third document takes the half that was in use.
+  // From one half to the other nothing is put away, so tools and half-written text stay. Only the menus close.
+  if (inPair(tab) && inPair(old)) {
+    old.api?.closeMenus();
+    old.api?.leaveField();
+  } else for (const left of new Set([old, ...(split && !inPair(tab) ? [split.left, split.right] : [])])) left?.api?.onHide();
   active = tab;
-  for (const other of tabs) {
-    const on = other === tab;
-    other.element.classList.toggle('active', on);
-    other.frame.classList.toggle('active', on);
-    other.name.setAttribute('aria-selected', String(on));
+  layout();
+  // Full screen shows the document in use, so that goes along. Or F6 would leave the other one stuck in it.
+  if (document.body.classList.contains('fullscreen')) {
+    old?.api?.onFullScreen(false);
+    tab?.api?.onFullScreen(true);
+    // The home screen has nothing to show there, and no way back.
+    if (!tab) blad.setFullScreen(false);
   }
   $('home').hidden = Boolean(tab);
   if (tab) {
     $('home-button').removeAttribute('aria-current');
     tab.element.scrollIntoView({ inline: 'nearest' });
-    tab.api?.onShow();
+    if (keys) tab.api?.onShow();
   } else {
     $('home-button').setAttribute('aria-current', 'page');
     drawRecents();
   }
+}
+
+/** Put every document in its place. */
+function layout() {
+  const full = document.body.classList.contains('fullscreen');
+  if (inPair(active)) split.last = active === split.left ? 'left' : 'right';
+  const beside = inPair(active) && roomy.matches && !full;
+  for (const tab of tabs) {
+    const on = tab === active;
+    const shown = beside && !on && inPair(tab);
+    // A half keeps its width while it is out of sight, so that its pages aren't fitted again for nothing.
+    const side = inPair(tab) && roomy.matches && !(full && on) ? (tab === split.left ? 'left' : 'right') : null;
+    if (side) tab.frame.dataset.side = side;
+    else delete tab.frame.dataset.side;
+    tab.element.classList.toggle('active', on);
+    tab.element.classList.toggle('shown', shown);
+    tab.frame.classList.toggle('active', on);
+    tab.frame.classList.toggle('shown', shown);
+    tab.name.setAttribute('aria-selected', String(on));
+    if (shown) tab.name.setAttribute('aria-description', 'shown beside it');
+    else tab.name.removeAttribute('aria-description');
+  }
+  $('divider').hidden = !beside;
+  if (beside) $('frames').dataset.active = split.last;
+  else delete $('frames').dataset.active;
+  divider.tell();
+}
+
+/* ---------- side by side ---------- */
+
+const divider = watchDivider({
+  bar: $('divider'),
+  frames: $('frames'),
+  at: settings.splitAt,
+  save: (splitAt) => {
+    settings = { ...settings, splitAt: fraction(splitAt) };
+    blad.setSettings({ splitAt: settings.splitAt });
+  },
+  done: () => giveKeys(),
+});
+roomy.addEventListener('change', layout);
+
+/** A click or Tab in the other half. The keys follow it, and what was clicked keeps them. */
+function take(tab) {
+  if (!tab.frame.classList.contains('shown')) return;
+  choices++;
+  activate(tab, { keys: false });
+  tab.frame.contentWindow.focus(); // Some tools keep a press from moving the focus.
+}
+
+/** The keyboard arrived in the other half. Unless the user brought it there, it goes back. */
+function arrived(tab) {
+  if (!tab.frame.classList.contains('shown')) return;
+  if (tabbing) take(tab);
+  else active.frame.contentWindow.focus();
+}
+
+function startSplit(left, right) {
+  if (left === right || !tabs.includes(left) || !tabs.includes(right)) return;
+  if (split) endSplit(left);
+  split = { left, right, last: 'left' };
+  choices++;
+  activate(right);
+  layout(); // Also when it was the one in use already.
+  giveKeys();
+}
+
+/** `stays` gets the whole window. */
+function endSplit(stays) {
+  const other = inPair(stays) ? partner(stays) : null;
+  split = null;
+  other?.api?.onHide();
+  layout();
+}
+
+function swapSides() {
+  if (!inPair(active)) return;
+  split = { left: split.right, right: split.left, last: split.last === 'left' ? 'right' : 'left' };
+  layout();
+  giveKeys();
+}
+
+function otherHalf() {
+  if (!inPair(active)) return;
+  choose(partner(active));
+  giveKeys();
+}
+
+async function sideBySide() {
+  const left = active;
+  if (!left || document.body.classList.contains('fullscreen')) return;
+  if (inPair(left)) {
+    endSplit(left);
+    giveKeys();
+    return;
+  }
+  const others = tabs.filter((tab) => tab !== left);
+  let picked = null;
+  if (others.length) {
+    const list = el('ul', { class: 'choices' }, ...others.map((tab, index) => {
+      const button = el('button', { type: 'button', title: tab.file.path ?? `${tab.file.name} (not saved yet)`, autofocus: index === 0 }, el('span', {}, tab.file.name));
+      if (tab.dirty) button.append(el('i', { 'aria-hidden': 'true' }), el('span', { class: 'sr' }, ', unsaved changes'));
+      button.addEventListener('click', () => {
+        picked = tab;
+        button.closest('dialog').close();
+      });
+      return el('li', {}, button);
+    }));
+    const answer = await ask({
+      title: 'Which PDF goes on the right?',
+      content: list,
+      buttons: [{ label: 'Cancel', value: null }, { label: 'Open another PDF…', value: 'open' }],
+    });
+    if (picked) return startSplit(left, picked);
+    if (answer !== 'open') return giveKeys();
+  }
+  const paths = await pickFiles({ title: 'Open a PDF', button: 'Open' });
+  if (!paths.length) return giveKeys();
+  await openPaths(paths, (right) => startSplit(left, right));
+  giveKeys();
 }
 
 /** Ask something, and give the keys back to the document afterwards. */
@@ -89,7 +230,7 @@ async function idle(tab) {
   const waiting = Promise.resolve(tab.api?.idle()).then(() => (done = true));
   while (!done) {
     await Promise.race([waiting, new Promise((resolve) => setTimeout(resolve, 250))]);
-    if (!done && tab.api.isAsking()) activate(tab);
+    if (!done && tab.api.isAsking()) activate(tab, { aside: true });
   }
 }
 
@@ -100,7 +241,7 @@ async function settleNow(tab) {
   tab.api?.finishMark();
   await idle(tab);
   if (!tab.dirty) return true;
-  activate(tab);
+  activate(tab, { aside: true });
   const answer = await ask({
     title: `Save changes to ${tab.file.name}?`,
     text: 'If you don’t save, your changes since the last save are lost.',
@@ -132,6 +273,12 @@ async function closeTab(tab) {
 function dropTab(tab) {
   const index = tabs.indexOf(tab);
   if (index < 0) return;
+  // Without one of the two there is no pair. A third document that goes leaves the pair as it was.
+  let next = split?.[split.last];
+  if (inPair(tab)) {
+    next = partner(tab);
+    split = null;
+  }
   tabs.splice(index, 1);
   tab.api?.forget();
   tab.api?.destroy();
@@ -139,8 +286,9 @@ function dropTab(tab) {
   tab.frame.remove();
   if (active === tab) {
     active = undefined; // Not null: that is the home screen, which has to be drawn again.
-    activate(tabs[index] ?? tabs[index - 1] ?? null);
+    activate(next ?? tabs[index] ?? tabs[index - 1] ?? null);
   } else {
+    layout();
     giveKeys(); // The button that was clicked is gone.
   }
 }
@@ -157,13 +305,14 @@ function cycle(step) {
 /** Paths that are being read right now, so that an impatient second click doesn't open them again. */
 const coming = new Set();
 
-async function openPaths(paths) {
+/** `land` gets the tab of the first file, which then isn't shown the usual way. */
+async function openPaths(paths, land) {
   const before = choices;
-  for (const path of paths) {
+  for (const [index, path] of paths.entries()) {
     const key = path.toLowerCase();
     const isIt = (tab) => tab.file.path?.toLowerCase() === key;
     const open = tabs.find(isIt);
-    if (open && choices === before) activate(open);
+    if (open && !land && choices === before) activate(open);
     if (coming.has(key)) continue;
     coming.add(key);
     let file;
@@ -171,10 +320,12 @@ async function openPaths(paths) {
       file = await blad.readFile(path);
       const now = tabs.find(isIt);
       if (file.ok && now) await refresh(now, file);
-      else if (file.ok) createTab(file, { show: choices === before });
+      else if (file.ok) createTab(file, { show: !land && choices === before });
     } finally {
       coming.delete(key);
     }
+    const got = tabs.find(isIt);
+    if (land && !index && got && choices === before) land(got);
     if (file.ok || open) continue;
     const buttons = [{ label: 'OK', value: null, kind: 'primary' }];
     if (file.missing) buttons.unshift({ label: 'Remove from list', value: 'forget' });
@@ -202,7 +353,9 @@ async function refresh(tab, file) {
   }
   const at = tabs.indexOf(tab);
   const show = active === tab;
-  createTab(file, { show, at: at + 1 });
+  const fresh = createTab(file, { show: false, at: at + 1 });
+  if (inPair(tab)) split[tab === split.left ? 'left' : 'right'] = fresh; // It keeps its half.
+  if (show) activate(fresh);
   dropTab(tab);
 }
 
@@ -418,6 +571,11 @@ function shortcut(event) {
     event.stopPropagation(); // One thing at a time: not also the tool or the text under it.
     return true;
   }
+  if ((event.key === 'F6' || event.key === 'F8') && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+    event.preventDefault();
+    if (!event.repeat) (event.key === 'F8' ? sideBySide : otherHalf)();
+    return true;
+  }
   const ctrl = event.ctrlKey && !event.altKey;
   if (!ctrl) return false;
   const key = event.key.toLowerCase();
@@ -454,46 +612,73 @@ window.addEventListener('drop', (event) => {
   openDropped(event.dataTransfer.files);
 });
 
+/** Ask about every unsaved document. Resolves with false when the user wants to stay. */
+async function settleAll() {
+  // Again after every question: while one document is being saved, someone may go on in another.
+  const given = new Set();
+  for (let asked = true; asked; ) {
+    asked = false;
+    for (const tab of [...tabs]) {
+      if (given.has(tab)) continue;
+      const answer = await settle(tab);
+      if (!answer) return false;
+      if (answer === 'discard') given.add(tab);
+      asked ||= answer !== true;
+    }
+  }
+  return true;
+}
+
 let closing = false;
-blad.onCloseRequest(async () => {
+/** Close the window, if `last` still agrees after the questions. It gets the files that are open. One at a time. */
+async function closeAll(last) {
   if (closing) return;
   closing = true;
   try {
-    // Again after every question: while one document is being saved, someone may go on in another.
-    const given = new Set();
-    for (let asked = true; asked; ) {
-      asked = false;
-      for (const tab of [...tabs]) {
-        if (given.has(tab)) continue;
-        const answer = await settle(tab);
-        if (!answer) return;
-        if (answer === 'discard') given.add(tab);
-        asked ||= answer !== true;
-      }
-    }
+    if (!(await settleAll())) return;
+    if (last && !(await last(tabs.map((tab) => tab.file.path).filter(Boolean)))) return;
     for (const tab of tabs) tab.api?.rememberView();
     await Promise.all(tabs.map((tab) => tab.api?.forget()));
     await blad.closeWindow();
   } finally {
     closing = false;
   }
-});
+}
+blad.onCloseRequest(() => closeAll());
 blad.onOpenFiles(openPaths);
 blad.onFullScreen((on) => {
   document.body.classList.toggle('fullscreen', on);
+  layout();
   active?.api?.onFullScreen(on);
 });
+
+const trackTab = (target) => {
+  for (const type of ['keydown', 'keyup']) target.addEventListener(type, (event) => event.key === 'Tab' && (tabbing = type === 'keydown' && !event.ctrlKey), true);
+  target.addEventListener('pointerdown', () => (tabbing = false), true);
+};
+trackTab(window);
 
 /* ---------- what a document frame can ask of the window ---------- */
 
 window.connectViewer = (frameWindow) => {
   const tab = tabs.find(({ frame }) => frame.contentWindow === frameWindow);
   frameWindow.addEventListener('pointerdown', closeTimer, true);
+  frameWindow.addEventListener('pointerdown', () => take(tab), true);
+  // Something dropped on a half is meant for that one, as a click is: its keys undo a picture, and a PDF takes its place.
+  frameWindow.addEventListener('drop', () => take(tab), true);
+  frameWindow.addEventListener('focus', () => arrived(tab), true);
+  trackTab(frameWindow);
   return {
     file: tab.file,
     settings,
     blad,
     isActive: () => active === tab,
+    /** On screen next to the document that has the keys. */
+    isBeside: () => tab.frame.classList.contains('shown'),
+    isSplit: () => inPair(tab),
+    isFullScreen: () => document.body.classList.contains('fullscreen'),
+    sideBySide,
+    swapSides,
     /** The window itself has a question open. */
     isAsking: () => Boolean(document.querySelector('dialog[open]')),
     /** What is open in the other tabs. */
@@ -532,6 +717,7 @@ activate(null);
 $('home').hidden = false;
 $('home-button').setAttribute('aria-current', 'page');
 await startTimer(giveKeys);
+await startUpdates({ settings, changeSettings, closeAll, giveKeys });
 await drawRecents();
 const asked = await blad.ready();
 await offerRecovery();

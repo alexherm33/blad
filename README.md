@@ -1,10 +1,10 @@
 # Blad
 
-A PDF reader for Windows without ads, accounts or tracking. Blad itself makes no internet connections; web links in a PDF open in your browser.
+A PDF reader for Windows without ads, accounts or tracking. The only thing Blad does on the internet is look for new versions of itself on GitHub, which you can turn off; web links in a PDF open in your browser.
 
 ## Install
 
-Download `Blad-Setup-1.6.1.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. To update an older version, close Blad and run the new installer; your settings, recent files and signatures stay.
+Download `Blad-Setup-1.7.0.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. After that Blad keeps itself up to date (see [Updates](#updates)). A version without that, older than 1.7.0, is updated by closing Blad and running the new installer. Your settings, recent files and signatures stay.
 
 The installer is not signed with a paid certificate, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
@@ -15,6 +15,7 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 | | |
 |---|---|
 | Read | Tabs, search, bookmarks, links, zoom, two pages side by side, full screen, dark pages. Reopens a file where you left off. |
+| Side by side | Two PDFs next to each other, each with its own tools and page. |
 | Mark up | Highlight, underline and strike out text. Draw by hand or with lines, arrows and boxes. Type on the page, add images, attach notes to marks. |
 | Stamp | Approved, Paid, Received, Draft, Copy, Confidential or your own words, with today's date if you like. |
 | Search scans | Reads the text in scanned pages, so you can search, select and copy it. |
@@ -28,6 +29,12 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 | Themes | Light, Dark, Old paper, Black, and six with a picture behind the window: Nebula, Earth, Mountains, Northern lights, Deep sea and Sunrise. |
 
 Marks are saved as standard PDF annotations, so other readers show them and you can change them later. Press **F1** in a document for the keyboard shortcuts. Other programs may call an underline a highlight, and a line, arrow, box or stamp a drawing or picture, because that is how Blad stores them.
+
+### Side by side
+
+Choose **View > Side by side…** or press **F8**, and pick the PDF for the right half. Click in a half to work in it: the line at the top shows which one your keys are for, and saving, printing and testing yourself are about that one. **F6** moves to the other half. A third tab takes the place of the half you are in.
+
+Drag the bar in the middle to give one half more room, or double-click it for equal halves. **View > Swap sides** exchanges them, and **View > Side by side** goes back to one. In a window that is too narrow for two, Blad shows the one you are in until there is room again.
 
 ### Study summary
 
@@ -61,6 +68,12 @@ Choose **More > Make scans searchable**, or click **Make them searchable** in th
 
 The reading happens on your computer, without internet. You can keep reading and marking meanwhile, or stop halfway and keep what is done. Clear, printed text works best, also when the paper is up to about 10 degrees crooked. It is not made for handwriting. Turn pages that lie on their side first.
 
+### Updates
+
+Blad looks for a new version shortly after it starts and then every few hours, and downloads it in the background. When it is ready, a button appears at the top. Click it and choose **Install and restart**: Blad first asks about unsaved changes, installs the new version and opens again with your documents. Nothing is installed until you ask for it.
+
+Only GitHub is contacted, to check for a new version and to download it. Your documents and anything about you are never sent. To stop Blad looking by itself, untick **Look for updates automatically** on the home screen. **Check for updates** there still works.
+
 ### Unsaved work
 
 About three seconds after a change, Blad puts a copy in `%APPDATA%\Blad\recovery`. With very large files it does so less often. The copy is removed when you save, or close without saving. If Blad stops unexpectedly, it offers the copies the next time it starts. Your own file only changes when you save.
@@ -88,6 +101,7 @@ Built on Electron, [PDF.js](https://mozilla.github.io/pdf.js/), [pdf-lib](https:
 
 - `src/main` opens and saves files, prints and keeps settings. It is the only part that can touch the disk.
 - `src/renderer/shell.js` is the window: tabs, home screen, closing. Every document runs in its own frame, because PDF.js looks up form fields across the whole page and two open forms would otherwise mix.
+- `src/main/updates.js` finds, downloads and starts new versions. It only takes a release on GitHub with a tag like `v1.7.0` and an installer named `Blad-Setup-1.7.0.exe`.
 - `src/main/timer.js` keeps the time of the focus timer, because Windows slows down the clocks of a minimised window. `src/renderer/timer.js` shows it.
 - `src/renderer/themes.json` and `themes.css` hold the themes. A new one needs an entry in both. `node build/scenes.mjs nebula` paints a picture again.
 - `src/renderer/scenes.js` lets the graphics card draw the themes that really move, each described in its own `scene-*.js`. Without a usable graphics card they show a still picture. `node build/earth.mjs ground clouds sky`, and then `still`, paints the pictures of Earth again. `node build/photos.mjs mountains aurora noise`, and then `still-mountains still-aurora`, cuts the photographs in `build/photos` into layers again.

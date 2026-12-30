@@ -29,6 +29,14 @@ const { blad, file } = host;
 const $ = (id) => document.getElementById(id);
 const container = $('container');
 
+// Beside the document in use this one is on screen, so a focus() here would take the keys away.
+for (const kind of [HTMLElement, SVGElement]) {
+  const { focus } = kind.prototype;
+  kind.prototype.focus = function (options) {
+    if (!host.isBeside()) focus.call(this, options);
+  };
+}
+
 const UNDO_STEPS = 8;
 const UNDO_BYTES = 400 * 1024 * 1024;
 
@@ -933,6 +941,8 @@ $('page').addEventListener('keydown', ({ key }) => key === 'Enter' && container.
 /* ---------- rail ---------- */
 
 const isNarrow = () => innerWidth <= 700;
+/** In half a window the rail is only over the page for a moment, so that isn't kept as a wish. */
+const toggleRail = () => showRail($('rail').hidden, !(host.isSplit() && isNarrow()));
 function showRail(on, remember = true) {
   $('rail').hidden = !on;
   $('toggle-rail').setAttribute('aria-pressed', String(on));
@@ -944,7 +954,7 @@ function sizeRail(width) {
   $('rail-edge').setAttribute('aria-valuenow', size);
   return size;
 }
-$('toggle-rail').addEventListener('click', () => showRail($('rail').hidden));
+$('toggle-rail').addEventListener('click', toggleRail);
 // Whoever goes on in the document has let go of the sheet that was clicked in the rail.
 for (const type of ['wheel', 'pointerdown', 'keydown']) window.addEventListener(type, (event) => event.composedPath().includes($('rail')) || rail.letGo(), { capture: true, passive: true });
 $('rail-edge').addEventListener('pointerdown', (event) => {
@@ -1035,6 +1045,9 @@ new Menu(
     spread(SpreadMode.ODD, 'Two pages wide'),
     spread(SpreadMode.EVEN, 'Two pages wide, cover first'),
     '-',
+    host.isSplit() ? { label: 'Side by side', key: 'F8', checked: true, run: host.sideBySide } : { label: 'Side by side…', key: 'F8', run: host.sideBySide },
+    host.isSplit() && { label: 'Swap sides', run: host.swapSides },
+    '-',
     { label: 'Turn view (doesn’t change the file)', run: () => (pdfViewer.pagesRotation += 90) },
     { label: 'Dark pages', checked: settings.darkPages, run: () => host.changeSettings({ darkPages: !settings.darkPages }) },
     { label: 'Full screen', key: 'F11', run: () => blad.setFullScreen(true) },
@@ -1124,6 +1137,8 @@ function showKeys() {
     'Page rail': 'F4',
     'Move the selected pages (in the rail)': 'Alt+↑, Alt+↓',
     'Full screen': 'F11',
+    'Two documents side by side': 'F8',
+    'Go to the other half': 'F6',
   };
   const list = el('dl', { class: 'details' });
   for (const [name, value] of Object.entries(keys)) list.append(el('dt', {}, name), el('dd', {}, value));
@@ -1242,7 +1257,7 @@ function onKey(event) {
   if (document.querySelector('dialog[open]')) {
     // A question doesn't stop you from going to another document, or from closing one that is still locked.
     const key = event.key.toLowerCase();
-    if (event.ctrlKey && !event.altKey && (['tab', 'pagedown', 'pageup'].includes(key) || (!doc && ['w', 'f4'].includes(key)))) host.shortcut(event);
+    if (key === 'f6' || (event.ctrlKey && !event.altKey && (['tab', 'pagedown', 'pageup'].includes(key) || (!doc && ['w', 'f4'].includes(key))))) host.shortcut(event);
     return;
   }
   if (container.inert && !event.ctrlKey && !event.altKey && event.key.length === 1) return;
@@ -1255,6 +1270,8 @@ function onKey(event) {
     }
   }
   if (presenting() && presentKey(event)) return;
+  // While a file is still being read, or can't be, there is no page to present. The way back stays.
+  if (!doc && host.isFullScreen() && ['Escape', 'F11'].includes(event.key)) blad.setFullScreen(false);
   if (host.shortcut(event)) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   const typing = isTyping(event.target);
@@ -1270,7 +1287,7 @@ function onKey(event) {
     run = {
       F1: showKeys,
       F3: () => findBar.next(event.shiftKey),
-      F4: () => showRail($('rail').hidden),
+      F4: toggleRail,
       F11: () => blad.setFullScreen(!presenting()),
     }[key];
     if (!run && !typing && !event.shiftKey && !event.repeat && !pointerHeld && !quiz.running && plain[key] && !document.activeElement?.closest?.('[popover]')) run = () => tools.use(plain[key]);
@@ -1346,7 +1363,8 @@ window.addEventListener('drop', (event) => {
 /* ---------- start ---------- */
 
 function applySettings(next) {
-  if (next.rail !== settings.rail) showRail(next.rail, false);
+  // Where the rail would lie over the page, only the button there opens it.
+  if (next.rail !== settings.rail && !isNarrow()) showRail(next.rail, false);
   settings = next;
   wear(document.documentElement, settings);
   document.body.classList.toggle('dark-pages', settings.darkPages);
@@ -1378,6 +1396,14 @@ const api = {
   /** There is a question in this document that has to be answered first. */
   isAsking: () => Boolean(document.querySelector('dialog[open]')),
   closeMenus,
+  /**
+   * The keys go to the document beside this one. PDF.js takes that for a window that is put aside,
+   * and a form would not work out its sums. So tell the field that the cursor went to the pages.
+   */
+  leaveField() {
+    const field = document.activeElement;
+    if (field?.matches('.annotationLayer :is(input, textarea)')) field.dispatchEvent(new FocusEvent('blur', { relatedTarget: container }));
+  },
   onHide() {
     closeMenus();
     if (tools.current !== 'select') tools.use('select');
@@ -1392,6 +1418,17 @@ window.viewer = { api, pdfViewer, eventBus, tools, rail, quiz, changePages: (sou
 applySettings(settings);
 // In a narrow window the rail lies over the page, so it only opens when asked for.
 showRail(settings.rail && !isNarrow(), false);
+// Beside another document there is often no room for it either. It comes back with the room.
+let railAway = settings.rail && isNarrow() && host.isSplit();
+matchMedia('(max-width: 700px)').addEventListener('change', ({ matches }) => {
+  if (matches && host.isSplit() && !$('rail').hidden) {
+    railAway = true;
+    showRail(false, false);
+  } else if (!matches && railAway) {
+    railAway = false;
+    showRail(settings.rail, false);
+  }
+});
 // Until there is a document, there is nothing for the buttons to work on.
 const controls = [document.querySelector('.toolbar'), $('rail')];
 for (const part of controls) part.inert = true;
@@ -1409,6 +1446,8 @@ try {
     if (file.unsaved) changed();
     if (file.recovery) toast('Your unsaved changes are back. Save to keep them.');
     rememberView();
+    // Opened while the window was in full screen already.
+    if (host.isActive() && host.isFullScreen()) present(true);
   }
 } catch (error) {
   console.error(error);

@@ -8,6 +8,7 @@ before(async () => {
   t = await launch(['report.pdf']);
   frame = await t.frame();
   await frame.selectOption('#zoom', 'page-fit');
+  await drawn();
 });
 after(() => t?.stop());
 
@@ -15,6 +16,13 @@ const pick = async (key, kind) => {
   await t.page.keyboard.press(key);
   await until(frame, `the kind ${kind}`, (wanted) => viewer.tools.kind === wanted, kind);
 };
+// A new zoom redraws the page, and until that is done the old text is there but nothing can be drawn on it.
+const drawn = () =>
+  until(frame, 'page 1 to be drawn', () => {
+    const view = viewer.pdfViewer.getPageView(0);
+    const shown = (layer) => view.div.querySelector(`.${layer}:not([hidden])`);
+    return view.renderingState === 3 && shown('textLayer') && (viewer.tools.current === 'select' || shown('annotationEditorLayer'));
+  });
 const count = (selector) => frame.locator(`.page[data-page-number="1"] ${selector}`).count();
 const kindsOf = (page) => page.kinds.filter((kind) => !['Link', 'Popup'].includes(kind)).sort();
 const point = async (x, y) => {
@@ -275,14 +283,16 @@ test('Esc halfway through a stroke drops that stroke only', async () => {
   await t.page.keyboard.press('Escape');
   await frame.evaluate(() => (viewer.pdfViewer.currentPageNumber = 1));
   await frame.selectOption('#zoom', 'page-fit');
-  await until(frame, 'page 1', () => document.querySelector('.page[data-page-number="1"] .textLayer .endOfContent'));
   await pick('d', 'pen');
+  await drawn();
   const strokes = () => frame.evaluate(() => [...document.querySelectorAll('.page[data-page-number="1"] svg.draw path')].reduce((sum, path) => sum + (path.getAttribute('d')?.match(/M/g)?.length ?? 0), 0));
   const had = await strokes();
   const calledOff = async (y) => {
     await t.page.mouse.move(...(await point(0.55, y)));
     await t.page.mouse.down();
     await t.page.mouse.move(...(await point(0.75, y)), { steps: 8 });
+    // Without a stroke under way Esc puts the pen away, and then the count below says nothing.
+    assert.equal(await frame.locator('.annotationEditorLayer.drawing').count(), 1, 'a stroke is under way');
     await t.page.keyboard.press('Escape');
     await t.page.mouse.move(...(await point(0.8, y)), { steps: 4 });
     await t.page.mouse.up();

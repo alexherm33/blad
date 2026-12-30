@@ -50,6 +50,8 @@ body { background: var(--strip); }
 }
 .tab:hover { color: var(--ink); }
 .tab.active { background: linear-gradient(var(--tab-line), var(--tab-line)) 0 0 / 100% 2px no-repeat var(--toolbar-bg); color: var(--ink); }
+/* The other one of two documents side by side: open too, a little quieter. */
+.tab.shown { background: color-mix(in srgb, var(--toolbar-bg) 65%, var(--tab-bg)); color: var(--ink); }
 .tab-name {
   flex: 1;
   min-width: 0;
@@ -70,6 +72,16 @@ body { background: var(--strip); }
 /* Unsaved: a red pencil dot where the cross was, until you point at it. */
 .tab.dirty .tab-close:not(:hover):not(:focus-visible) .icon { visibility: hidden; }
 .tab.dirty .tab-close:not(:hover):not(:focus-visible)::after { content: ""; position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--pencil); }
+
+/* ---------- a new version ---------- */
+
+.update-button { display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: 34px; height: 30px; margin: 0 0 2px; padding: 0 10px 0 8px; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.update-button:hover { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
+.update-button[hidden] { display: none; }
+@media (max-width: 820px) {
+  .update-button { padding: 0 7px; }
+  .update-button span { display: none; }
+}
 
 /* ---------- focus timer ---------- */
 
@@ -169,8 +181,21 @@ dialog:has(.theme-menu)::backdrop { background: rgb(0 0 0 / 0.12); }
 
 .frames { grid-row: 2; grid-column: 1; position: relative; min-height: 0; }
 .frames iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
-.frames iframe.active { visibility: visible; }
+.frames iframe.active, .frames iframe.shown { visibility: visible; }
 .frames:not(:has(.active)) { pointer-events: none; }
+
+/* Side by side: the bar is 8px wide, and neither half gets narrower than 360px. */
+.frames { --left-half: clamp(360px, calc((100% - 8px) * var(--split, 0.5)), calc(100% - 368px)); }
+.frames iframe[data-side="left"] { width: var(--left-half); }
+.frames iframe[data-side="right"] { left: calc(var(--left-half) + 8px); width: calc(100% - var(--left-half) - 8px); }
+.divider { position: absolute; top: 0; bottom: 0; left: var(--left-half); z-index: 1; width: 8px; border-inline: 1px solid var(--line); background: var(--strip); cursor: col-resize; touch-action: none; }
+.divider::after { content: ""; position: absolute; top: calc(50% - 16px); left: 2px; width: 2px; height: 32px; border-radius: 1px; background: var(--line-strong); }
+.divider:hover, .divider:focus-visible, .dragging .divider { background: color-mix(in srgb, var(--accent) 40%, var(--strip)); outline: 0; }
+.dragging { cursor: col-resize; }
+.dragging iframe { pointer-events: none; }
+/* Along the top of the half that has the keys. */
+.frames[data-active]::after { content: ""; position: absolute; top: 0; left: 0; z-index: 1; width: var(--left-half); height: 2px; background: var(--accent); pointer-events: none; }
+.frames[data-active="right"]::after { left: calc(var(--left-half) + 8px); width: calc(100% - var(--left-half) - 8px); }
 
 /* ---------- home ---------- */
 
@@ -189,6 +214,10 @@ dialog:has(.theme-menu)::backdrop { background: rgb(0 0 0 / 0.12); }
 .counter .button { min-height: 44px; justify-content: flex-start; }
 .counter-foot { display: grid; gap: 6px; margin-top: auto; padding-top: 32px; }
 .counter-foot .link { color: var(--ink); margin-top: 8px; }
+.updates { display: grid; justify-items: start; gap: 2px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: var(--text-s); color: var(--ink-soft); }
+.counter-foot .updates .link { grid-column: auto; margin: 0; }
+.updates label { display: flex; align-items: center; gap: 8px; min-height: 26px; cursor: pointer; }
+.updates input { margin: 0; accent-color: var(--accent); }
 .theme-button { gap: 12px; padding: 0 12px 0 6px; }
 .theme-button .mini-frame { width: 52px; height: 32px; }
 
@@ -221,6 +250,8 @@ tr:hover .forget, .forget:focus-visible { opacity: 1; }
   .counter > p { margin-bottom: 6px; }
   .counter-foot { grid-template-columns: auto minmax(0, 200px); align-items: center; padding-top: 8px; margin-top: 0; }
   .counter-foot .link { grid-column: 1 / -1; margin: 0; }
+  .updates { grid-column: 1 / -1; grid-template-columns: auto auto; justify-content: start; column-gap: 14px; align-items: baseline; margin-top: 4px; padding-top: 6px; }
+  .updates label { grid-column: 1 / -1; }
   .ledger { max-height: 100%; padding: 22px 20px var(--ledger-end); margin: 0; }
   .ledger th:nth-child(3), .ledger td:nth-child(3) { display: none; }
   .ledger th:nth-child(2) { width: 100px; }
@@ -238,6 +269,16 @@ tr:hover .forget, .forget:focus-visible { opacity: 1; }
 .stack button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--radius); background: none; cursor: pointer; }
 .stack button:hover { background: var(--hover); }
 .stack button:disabled { opacity: 0.3; cursor: default; background: none; }
+
+/* ---------- which document goes beside ---------- */
+
+.choices { margin: 0; padding: 0; max-height: 46vh; overflow-y: auto; list-style: none; border-block: 1px solid var(--line-strong); }
+.choices li + li { border-top: 1px solid var(--line); }
+.choices button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 10px; border: 0; background: none; text-align: left; cursor: pointer; }
+.choices button:hover { background: var(--hover); }
+.choices button:focus-visible { outline-offset: -2px; }
+.choices span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choices i { flex: none; width: 9px; height: 9px; margin-left: auto; border-radius: 50%; background: var(--pencil); }
 
 /* ---------- after a crash ---------- */
 

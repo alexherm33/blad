@@ -1,11 +1,14 @@
 'use strict';
-const { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, powerMonitor, protocol, safeStorage, screen, session, shell } = require('electron');
+const electron = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, powerMonitor, protocol, safeStorage, screen, session, shell } = electron;
+const childProcess = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pdfPathsFromArgv, readPdf, writeAtomic, explain, JsonStore } = require('./files.js');
 const { RecoveryStore } = require('./recovery.js');
 const { usableBounds } = require('./bounds.js');
 const { FocusTimer, timerNews } = require('./timer.js');
+const { Updater } = require('./updates.js');
 const THEMES = require('../renderer/themes.json');
 
 const ORIGIN = 'app://blad';
@@ -20,6 +23,7 @@ const MOUNTS = {
 };
 const LANGUAGE_FILE = /^\/ocr\/languages\/((nld|eng|fra|deu)\.traineddata\.gz)$/;
 const MAX_RECENTS = 40;
+const MAX_REOPEN = 30;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -64,6 +68,7 @@ let settings;
 let recents;
 let recovery;
 let timer;
+let updater;
 /** Files the user picked, dropped or launched. Only these may be written without a dialog. */
 const writable = new Set();
 
@@ -99,6 +104,7 @@ async function start() {
     darkPages: false,
     rail: true,
     railWidth: 208,
+    splitAt: 0.5,
     defaultZoom: 'page-width',
     bounds: null,
     maximized: false,
@@ -108,6 +114,8 @@ async function start() {
     colourNames: {},
     summaryOrder: 'page',
     timer: null,
+    autoUpdate: true,
+    reopen: null,
   }).load();
   timer = new FocusTimer(settings.data.timer, showTimer);
   powerMonitor.on('resume', () => timer.check());
@@ -119,6 +127,24 @@ async function start() {
   protocol.handle('app', serve);
   session.defaultSession.setPermissionRequestHandler((_contents, permission, done) => done(permission === 'clipboard-sanitized-write'));
 
+  updater = new Updater({
+    folder: path.join(userData, 'updates'),
+    version: app.getVersion(),
+    // Looked up when called, so the tests can put something else there.
+    fetch: (...args) => electron.net.fetch(...args),
+    spawn: (...args) => childProcess.spawn(...args),
+    onChange: (state) => win?.webContents.send('update', state),
+  });
+  updater.tidy();
+  lookForUpdates();
+
+  // What was open before an update. Forgotten before it is opened, so that a crash can't repeat for ever.
+  const { reopen } = settings.data;
+  if (reopen) {
+    settings.data.reopen = null;
+    await settings.flush();
+    queuedPaths.push(...(await savedFiles(reopen)));
+  }
   queuedPaths.push(...pdfPathsFromArgv(process.argv.slice(1), process.cwd()));
   createWindow();
 }
@@ -406,15 +432,49 @@ handle('recovery:read', async (id) => {
   return copy;
 });
 
-const PUBLIC_SETTINGS = ['theme', 'movingBackground', 'darkPages', 'rail', 'railWidth', 'defaultZoom', 'stamps', 'scanLanguages', 'colourNames', 'summaryOrder'];
+const PUBLIC_SETTINGS = ['theme', 'movingBackground', 'darkPages', 'rail', 'railWidth', 'splitAt', 'defaultZoom', 'stamps', 'scanLanguages', 'colourNames', 'summaryOrder', 'autoUpdate'];
 handle('settings:get', () => Object.fromEntries(PUBLIC_SETTINGS.map((key) => [key, settings.data[key]])));
 handle('settings:set', (changes) => {
+  // The divider's place is a share of the window.
+  if ('splitAt' in changes && !(changes.splitAt > 0 && changes.splitAt < 1)) delete changes.splitAt;
   for (const key of PUBLIC_SETTINGS) if (key in changes) settings.data[key] = changes[key];
   if ('theme' in changes) {
     nativeTheme.themeSource = theme().scheme ?? 'system';
     showThemeInTitleBar(); // Between two dark themes Windows itself notices no change.
   }
+  if ('autoUpdate' in changes) lookForUpdates();
   settings.changed();
+});
+
+/* Updates */
+
+/** Not while developing or testing: only an installed Blad looks by itself. */
+function lookForUpdates() {
+  updater.automatic(settings.data.autoUpdate !== false && app.isPackaged && !process.env.BLAD_USER_DATA);
+}
+
+/** The PDF files in this list that are there. */
+async function savedFiles(paths) {
+  const found = [];
+  for (const file of Array.isArray(paths) ? paths.slice(0, MAX_REOPEN) : []) {
+    if (typeof file !== 'string' || !path.isAbsolute(file) || !/\.pdf$/i.test(file)) continue;
+    if (await fs.stat(file).then((stats) => stats.isFile(), () => false)) found.push(file);
+  }
+  return found;
+}
+
+handle('update:state', () => updater.state);
+handle('update:check', () => updater.check({ byHand: true }));
+handle('update:install', async (paths) => {
+  // Written down first: the installer ends Blad soon after it starts.
+  settings.data.reopen = await savedFiles(paths);
+  await settings.flush();
+  const result = await updater.install();
+  if (!result.ok) {
+    settings.data.reopen = null;
+    await settings.flush();
+  }
+  return result;
 });
 
 /* Focus timer */

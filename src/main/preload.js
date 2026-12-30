@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('blad', {
   getSettings: call('settings:get'),
   setSettings: call('settings:set'),
   timer: call('timer'),
+  update: { state: call('update:state'), check: call('update:check'), install: call('update:install') },
   getSignatures: call('signatures:get'),
   setSignatures: call('signatures:set'),
   print: call('window:print'),
@@ -35,4 +36,5 @@ contextBridge.exposeInMainWorld('blad', {
   onCloseRequest: listen('close-request'),
   onFullScreen: listen('fullscreen'),
   onTimer: listen('timer'),
+  onUpdate: listen('update'),
 });
