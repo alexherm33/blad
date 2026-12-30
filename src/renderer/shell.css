@@ -71,6 +71,57 @@ body { background: var(--strip); }
 .tab.dirty .tab-close:not(:hover):not(:focus-visible) .icon { visibility: hidden; }
 .tab.dirty .tab-close:not(:hover):not(:focus-visible)::after { content: ""; position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--pencil); }
 
+/* ---------- focus timer ---------- */
+
+.timer-button { display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: 38px; height: 30px; margin: 0 4px 2px 0; padding: 0 9px; border: 0; border-radius: var(--radius); background: none; color: var(--ink-soft); cursor: pointer; }
+.timer-button.used { background: var(--tab-bg); }
+.timer-button.running { color: var(--ink); }
+.timer-button:hover, .timer-button.open { background: var(--hover); color: var(--ink); }
+.timer-button.waiting { background: var(--accent); color: var(--on-accent); }
+.timer-button.waiting:hover { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
+.timer-button span { font: 15px / 1 var(--font-stamp); font-variant-numeric: tabular-nums; }
+
+.timer-panel {
+  position: fixed;
+  inset: 44px max(8px, calc(100vw - env(titlebar-area-width, 100vw))) auto auto;
+  width: 296px;
+  max-height: calc(100vh - 52px);
+  margin: 0;
+  padding: 14px 16px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bar);
+  color: var(--ink);
+  box-shadow: 0 12px 34px var(--shade);
+}
+.timer-news { margin: 0 0 12px; }
+.timer-news:empty { display: none; }
+.timer-news strong { display: block; font: 600 var(--text-l) / 1.3 var(--font-large); }
+.timer-phases { display: grid; grid-template-columns: auto auto auto; border-bottom: 1px solid var(--line-strong); }
+.timer-phases button { min-height: 34px; padding: 0 4px; border: 0; background: none; color: var(--ink-soft); cursor: pointer; }
+.timer-phases button:hover { color: var(--ink); background: var(--hover); }
+.timer-phases [aria-pressed="true"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--accent); }
+/* The digits of a numbering machine, like the page numbers. */
+.timer-time { margin: 18px 0 12px; font: 64px / 1 var(--font-stamp); font-variant-numeric: tabular-nums; text-align: center; }
+.timer-rounds { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 28px; color: var(--ink-soft); }
+/* Every round punches a hole in the edge of the sheet. */
+.timer-holes { display: flex; gap: 5px; }
+.timer-holes i { width: 11px; height: 11px; border: 1.5px solid var(--line-strong); border-radius: 50%; }
+.timer-holes .now { border-color: var(--accent); }
+.timer-holes .done { border-color: var(--accent); background: var(--accent); }
+.timer-actions { display: flex; gap: 8px; margin-top: 14px; }
+.timer-actions .button { min-height: 40px; }
+.timer-actions .primary { flex: 1; }
+.timer-options { margin-top: 10px; }
+.timer-options summary { padding: 7px 0; color: var(--ink-soft); cursor: pointer; }
+.timer-options summary:hover { color: var(--ink); }
+.timer-options label { display: grid; grid-template-columns: 1fr 66px 46px; align-items: center; gap: 8px; min-height: 40px; }
+.timer-options label > :last-child { color: var(--ink-soft); }
+.timer-options .timer-check { grid-template-columns: auto 1fr; cursor: pointer; }
+.timer-options .timer-check > span { color: var(--ink); }
+.timer-check input { margin: 0; accent-color: var(--accent); }
+
 /* ---------- the picture behind the window ---------- */
 
 .scene, .scene::before, .scene i { position: fixed; inset: 0; }

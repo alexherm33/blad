@@ -1,10 +1,11 @@
 'use strict';
-const { app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, safeStorage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, powerMonitor, protocol, safeStorage, screen, session, shell } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pdfPathsFromArgv, readPdf, writeAtomic, explain, JsonStore } = require('./files.js');
 const { RecoveryStore } = require('./recovery.js');
 const { usableBounds } = require('./bounds.js');
+const { FocusTimer, timerNews } = require('./timer.js');
 const THEMES = require('../renderer/themes.json');
 
 const ORIGIN = 'app://blad';
@@ -62,6 +63,7 @@ let queuedPaths = [];
 let settings;
 let recents;
 let recovery;
+let timer;
 /** Files the user picked, dropped or launched. Only these may be written without a dialog. */
 const writable = new Set();
 
@@ -103,7 +105,10 @@ async function start() {
     signatures: null,
     stamps: [],
     scanLanguages: null,
+    timer: null,
   }).load();
+  timer = new FocusTimer(settings.data.timer, showTimer);
+  powerMonitor.on('resume', () => timer.check());
   recovery = new RecoveryStore(path.join(userData, 'recovery'));
   recents = await new JsonStore(path.join(userData, 'recents.json'), { files: [] }).load();
   if (!Array.isArray(recents.data.files)) recents.data.files = [];
@@ -228,6 +233,11 @@ function createWindow() {
   });
   win.on('closed', () => {
     win = null;
+  });
+  win.on('focus', () => {
+    win.flashFrame(false);
+    notice?.close(); // It would stay behind in the notification centre.
+    notice = null;
   });
   win.on('enter-full-screen', () => win.webContents.send('fullscreen', true));
   win.on('leave-full-screen', () => win.webContents.send('fullscreen', false));
@@ -392,6 +402,36 @@ handle('settings:set', (changes) => {
     showThemeInTitleBar(); // Between two dark themes Windows itself notices no change.
   }
   settings.changed();
+});
+
+/* Focus timer */
+
+/** Kept, because a notification that is cleaned up no longer hears a click. */
+let notice = null;
+
+function showTimer(state, ended) {
+  const news = ended && { ended, ...timerNews(ended, state) };
+  win?.webContents.send('timer', state, news);
+  if (!news || !win || win.isFocused()) return;
+  // The window plays the sound, so Windows doesn't have to.
+  notice?.close();
+  notice = new Notification({ title: news.title, body: news.body, silent: true });
+  notice.on('click', () => {
+    if (win?.isMinimized()) win.restore();
+    win?.focus();
+  });
+  notice.show();
+  win.flashFrame(true);
+}
+
+handle('timer', (action, value) => {
+  if (action === 'set') {
+    timer.set(value);
+    settings.data.timer = timer.options;
+    settings.changed();
+  } else if (action === 'choose') timer.choose(value);
+  else if (['start', 'pause', 'reset', 'clearRounds'].includes(action)) timer[action]();
+  return timer.state;
 });
 
 // Signatures are encrypted with the Windows account, so copying the file elsewhere is useless.

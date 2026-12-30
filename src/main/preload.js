@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('blad', {
   readRecovery: call('recovery:read'),
   getSettings: call('settings:get'),
   setSettings: call('settings:set'),
+  timer: call('timer'),
   getSignatures: call('signatures:get'),
   setSignatures: call('signatures:set'),
   print: call('window:print'),
@@ -32,4 +33,5 @@ contextBridge.exposeInMainWorld('blad', {
   onOpenFiles: listen('open-files'),
   onCloseRequest: listen('close-request'),
   onFullScreen: listen('fullscreen'),
+  onTimer: listen('timer'),
 });

@@ -36,6 +36,7 @@ export async function launch(files = [], { settings = {}, size = { width: 1280, 
     ...(process.env.BLAD_EXE ? { executablePath: process.env.BLAD_EXE } : {}),
     args: [
       ...(process.env.BLAD_EXE ? [] : [ROOT]),
+      '--mute-audio',
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
       '--disable-features=CalculateNativeWinOcclusion',

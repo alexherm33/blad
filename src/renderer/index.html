@@ -18,6 +18,7 @@
     <div id="tabs" class="tabs" role="tablist" aria-label="Open documents"></div>
     <button id="new-tab" class="new-tab" type="button" aria-label="Open a PDF" title="Open a PDF (Ctrl+O)" data-icon="plus"></button>
     <div class="drag"></div>
+    <button id="timer" class="timer-button" type="button" popovertarget="timer-panel" aria-label="Focus timer" title="Focus timer" data-icon="timer"><span id="timer-left" hidden></span></button>
   </header>
 
   <main id="home" class="home">
@@ -44,6 +45,34 @@
       <p id="no-recents" class="empty" hidden>Nothing here yet. Open a PDF, or drop one anywhere in this window.</p>
     </section>
   </main>
+
+  <section id="timer-panel" class="timer-panel" popover aria-label="Focus timer">
+    <p id="timer-news" class="timer-news" role="status"></p>
+    <div class="timer-phases" role="group" aria-label="What the timer is for">
+      <button type="button" data-phase="focus">Focus</button>
+      <button type="button" data-phase="short">Short break</button>
+      <button type="button" data-phase="long">Long break</button>
+    </div>
+    <div id="timer-time" class="timer-time" role="timer"></div>
+    <div class="timer-rounds">
+      <span id="timer-holes" class="timer-holes" aria-hidden="true"></span>
+      <span id="timer-round"></span>
+      <button id="timer-clear" class="link" type="button">Clear</button>
+    </div>
+    <div class="timer-actions">
+      <button id="timer-go" class="button primary" type="button">Start</button>
+      <button id="timer-reset" class="button" type="button">Reset</button>
+    </div>
+    <details class="timer-options">
+      <summary>Settings</summary>
+      <label><span>Focus</span><input name="focus" class="field" type="number" min="1" max="180"><span>min</span></label>
+      <label><span>Short break</span><input name="short" class="field" type="number" min="1" max="60"><span>min</span></label>
+      <label><span>Long break</span><input name="long" class="field" type="number" min="1" max="120"><span>min</span></label>
+      <label><span>Long break after</span><input name="rounds" class="field" type="number" min="1" max="8"><span>rounds</span></label>
+      <label class="timer-check"><input name="auto" type="checkbox"><span>Start breaks and rounds by itself</span></label>
+      <label class="timer-check"><input name="sound" type="checkbox"><span>Play a sound when the time is up</span></label>
+    </details>
+  </section>
 
   <div id="frames" class="frames"></div>
   <div id="drop-hint" class="drop-hint" hidden><span>Drop to open</span></div>

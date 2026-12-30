@@ -4,7 +4,7 @@ A PDF reader for Windows without ads, accounts or tracking. Blad itself makes no
 
 ## Install
 
-Download `Blad-Setup-1.4.1.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. To update an older version, close Blad and run the new installer; your settings, recent files and signatures stay.
+Download `Blad-Setup-1.5.1.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. To update an older version, close Blad and run the new installer; your settings, recent files and signatures stay.
 
 The installer is not signed with a paid certificate, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
@@ -22,9 +22,16 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 | Fill in and sign | Form fields, including sums the form works out itself. Draw, type or photograph a signature. |
 | Pages | Turn, move, delete, add, copy to a new PDF. Combine PDFs and images. Page changes can be undone. |
 | Print | All pages or a range, with your marks. |
+| Focus timer | Work in rounds of 25 minutes with breaks in between, like the Pomodoro technique. |
 | Themes | Light, Dark, Old paper, Black, and six with a picture behind the window: Nebula, Earth, Mountains, Northern lights, Deep sea and Sunrise. |
 
 Marks are saved as standard PDF annotations, so other readers show them and you can change them later. Press **F1** in a document for the keyboard shortcuts. Other programs may call an underline a highlight, and a line, arrow, box or stamp a drawing or picture, because that is how Blad stores them.
+
+### Focus timer
+
+Click the clock at the top right and choose **Start**. After 25 minutes Blad rings and suggests a break of 5 minutes; after four rounds the break is 15 minutes. If you are in another program, you get a Windows notification. The timer runs on when you change tabs or minimise Blad, and stops when you close it.
+
+Under **Settings** in the timer you can change the times and the number of rounds, turn the sound off, or let breaks and rounds start by themselves. Even then it stops after the long break, so it doesn't keep ringing when you have left.
 
 ### Themes
 
@@ -65,6 +72,7 @@ Built on Electron, [PDF.js](https://mozilla.github.io/pdf.js/), [pdf-lib](https:
 
 - `src/main` opens and saves files, prints and keeps settings. It is the only part that can touch the disk.
 - `src/renderer/shell.js` is the window: tabs, home screen, closing. Every document runs in its own frame, because PDF.js looks up form fields across the whole page and two open forms would otherwise mix.
+- `src/main/timer.js` keeps the time of the focus timer, because Windows slows down the clocks of a minimised window. `src/renderer/timer.js` shows it.
 - `src/renderer/themes.json` and `themes.css` hold the themes. A new one needs an entry in both. `node build/scenes.mjs nebula` paints a picture again.
 - `src/renderer/scenes.js` lets the graphics card draw the themes that really move, each described in its own `scene-*.js`. Without a usable graphics card they show a still picture. `node build/earth.mjs ground clouds sky`, and then `still`, paints the pictures of Earth again. `node build/photos.mjs mountains aurora noise`, and then `still-mountains still-aurora`, cuts the photographs in `build/photos` into layers again.
 - `src/renderer/viewer` is one document. `safety.js` makes the recovery copies, `ocr.js` reads scans. `selecting.js` lets the text selection follow the mouse and draws it.

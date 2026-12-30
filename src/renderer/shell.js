@@ -3,6 +3,7 @@ import { fillIcons, icon } from './icons.js';
 import { arrangeFiles } from './combine.js';
 import { chooseTheme, miniature, themeName, wear } from './themes.js';
 import { moveScene } from './scenes.js';
+import { closeTimer, startTimer } from './timer.js';
 
 const { blad } = window;
 const $ = (id) => document.getElementById(id);
@@ -321,6 +322,11 @@ async function print({ name, pages }) {
 
 /** Shortcuts that belong to the window. Viewer frames forward their keys here first. */
 function shortcut(event) {
+  if (event.key === 'Escape' && closeTimer()) {
+    event.preventDefault();
+    event.stopPropagation(); // One thing at a time: not also the tool or the text under it.
+    return true;
+  }
   const ctrl = event.ctrlKey && !event.altKey;
   if (!ctrl) return false;
   const key = event.key.toLowerCase();
@@ -380,6 +386,7 @@ blad.onFullScreen((on) => {
 
 window.connectViewer = (frameWindow) => {
   const tab = tabs.find(({ frame }) => frame.contentWindow === frameWindow);
+  frameWindow.addEventListener('pointerdown', closeTimer, true);
   return {
     file: tab.file,
     settings,
@@ -411,6 +418,7 @@ window.connectViewer = (frameWindow) => {
 activate(null);
 $('home').hidden = false;
 $('home-button').setAttribute('aria-current', 'page');
+await startTimer(() => active?.api?.onShow());
 await drawRecents();
 const asked = await blad.ready();
 await offerRecovery();

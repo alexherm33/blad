@@ -72,3 +72,31 @@ test('a click beside the bar still lets go of the text', async () => {
   assert.equal(await frame.evaluate(() => String(getSelection())), '');
   assert.deepEqual(t.problems, []);
 });
+
+test('a mark for a page that is gone gives a message, one for a page drawn anew arrives', async () => {
+  const add = () => frame.evaluate(() => window.old.createAndAddNewEditor({ x: 0, y: 0 }, false, { boxes: [{ x: 0.2, y: 0.5, width: 0.2, height: 0.02 }], text: 'late' }) !== null);
+  await frame.evaluate(() => viewer.tools.use('marker'));
+  await frame.evaluate(() => (window.old = viewer.tools.ui.getLayer(0)));
+  await frame.evaluate(() => (viewer.pdfViewer.currentPageNumber = 12));
+  // PDF.js clears pages that are far away.
+  await frame.evaluate(() => viewer.pdfViewer.getPageView(0).reset());
+  await until(frame, 'the first page to go', () => !window.old.div);
+  assert.equal(await add(), false);
+  await until(frame, 'a message', () => /Try again once the page is shown/.test(document.querySelector('#toast').textContent));
+  await frame.evaluate(() => (viewer.pdfViewer.currentPageNumber = 1));
+  await until(frame, 'the first page to be drawn again', () => viewer.tools.ui.getLayer(0)?.div && viewer.tools.ui.getLayer(0) !== window.old);
+  const before = await frame.evaluate(() => [...viewer.tools.ui.getEditors(0)].length);
+  assert.equal(await add(), true);
+  assert.equal(await frame.evaluate(() => [...viewer.tools.ui.getEditors(0)].length), before + 1);
+});
+
+test('a page change while a note is open does no harm', async () => {
+  await pick(12);
+  await frame.click(`${BAR} .commentButton`);
+  await frame.locator('.note-dialog').waitFor();
+  await frame.evaluate(() => document.querySelector('#turn-right').click());
+  await until(frame, 'the page to turn', () => /Turned/.test(document.querySelector('#toast').textContent) && !document.body.classList.contains('busy'));
+  await frame.locator('.note-dialog').waitFor({ state: 'hidden' });
+  await frame.waitForTimeout(100);
+  assert.deepEqual(t.problems, []);
+});

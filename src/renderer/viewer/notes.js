@@ -123,6 +123,7 @@ export class NoteManager {
   }
 
   destroy() {
+    this.#uiManager = this.#editor = null; // Closing reports back later, when PDF.js is gone.
     if (this.#dialog.open) this.#dialog.close();
     this.destroyPopup();
   }

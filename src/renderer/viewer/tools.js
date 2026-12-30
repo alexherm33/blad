@@ -12,6 +12,8 @@ export const HIGHLIGHTS = { Yellow: '#FFE45C', Green: '#9BE58B', Blue: '#8FD3FF'
 export const HIGHLIGHT_OPTION = Object.entries(HIGHLIGHTS).map(([name, color]) => `${name.toLowerCase()}=${color}`).join(',');
 const INKS = { Red: '#C62B20', Blue: '#1F4FA8', Black: '#16191A', Green: '#1E7A46', Orange: '#D9740B' };
 
+const NOT_SHOWN = 'That didn’t work. Try again once the page is shown.';
+
 const MODES = { select: Mode.NONE, highlight: Mode.HIGHLIGHT, draw: Mode.INK, text: Mode.FREETEXT, image: Mode.STAMP, stamp: Mode.STAMP, sign: Mode.SIGNATURE };
 /** Tools that come in several kinds: { kind: [label, icon] }. The first is what you start with. */
 const KINDS = {
@@ -105,6 +107,15 @@ export class Tools {
         return picture ? place(event, picture) : other.call(this, event);
       };
     }
+    // From the button under selected text PDF.js first changes tools. The page may be drawn anew, or be gone, by then.
+    const page = pdfjs.AnnotationEditorLayer.prototype;
+    const { createAndAddNewEditor } = page;
+    const nowOf = (layer) => (layer.div ? layer : this.ui.getLayer(layer.pageIndex));
+    const gone = () => (this.onError(NOT_SHOWN), null);
+    page.createAndAddNewEditor = function (...args) {
+      const layer = nowOf(this);
+      return layer?.div ? createAndAddNewEditor.apply(layer, args) : gone();
+    };
     for (const button of buttons) button.addEventListener('click', () => this.use(button.dataset.tool));
     this.#watchStrip();
     eventBus.on('annotationeditoruimanager', ({ uiManager }) => this.#attach(uiManager));
@@ -183,7 +194,7 @@ export class Tools {
   async #layerOf(pageIndex) {
     for (let wait = 0; !this.ui.getLayer(pageIndex)?.div && wait < 40; wait++) await new Promise((resolve) => setTimeout(resolve, 50));
     const layer = this.ui.getLayer(pageIndex);
-    if (!layer?.div) this.onError('That didn’t work. Try again once the page is shown.');
+    if (!layer?.div) this.onError(NOT_SHOWN);
     return layer?.div ? layer : null;
   }
 
