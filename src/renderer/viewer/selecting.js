@@ -314,6 +314,8 @@ export function watchSelecting({ container, eventBus, ready }) {
     drag = null;
     const { target, clientX: x, clientY: y, detail } = event;
     if (event.button !== 0 || event.defaultPrevented || !ready()) return;
+    // The buttons for the selected text lie among the text. They still need the selection.
+    if (target.closest('.editToolbar')) return;
     const layer = target.closest('.textLayer');
     const { left, top } = container.getBoundingClientRect();
     const desk = !target.closest('.page') && target.closest('.pdfViewer, #container') && x < left + container.clientWidth && y < top + container.clientHeight;
