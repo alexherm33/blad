@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A punched sheet with an index tab and one line in red pencil, on a blotter. -->
+  <rect x="16" y="16" width="480" height="480" rx="84" fill="#1e5b45"/>
+  <path d="M352 168h64a14 14 0 0 1 14 14v84a14 14 0 0 1-14 14h-64z" fill="#9fc7b2"/>
+  <path d="M120 84h230a20 20 0 0 1 20 20v304a20 20 0 0 1-20 20H120a20 20 0 0 1-20-20V104a20 20 0 0 1 20-20z" fill="#fff"/>
+  <circle cx="140" cy="202" r="15" fill="#1e5b45"/>
+  <circle cx="140" cy="310" r="15" fill="#1e5b45"/>
+  <path d="M192 164h132M192 220h132M192 348h92" stroke="#a9b8af" stroke-width="22" stroke-linecap="round"/>
+  <path d="M190 288c34-14 56 10 82-2s34-8 56-2" fill="none" stroke="#c62b20" stroke-width="26" stroke-linecap="round"/>
+</svg>

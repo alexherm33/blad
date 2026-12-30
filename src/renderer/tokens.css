@@ -1,0 +1,127 @@
+/*
+ * Blad. Surfaces come from a desk blotter (grey-green felt under white paper).
+ * --pencil, a proofreader's red, is reserved for marks and unsaved changes.
+ * The values here are for the themes Light and Dark; themes.css has the others.
+ */
+:root, [data-theme] {
+  color-scheme: light dark;
+  --desk: light-dark(#bcc8be, #111715);
+  --strip: light-dark(#d3dbd4, #141b18);
+  --bar: light-dark(#f2f5f1, #202925);
+  --panel: light-dark(#e4eae4, #1a221e);
+  --raised: light-dark(#ffffff, #2a3530);
+  --hover: light-dark(#dfe7df, #2f3b35);
+  --ink: light-dark(#1c2a24, #e3eae5);
+  --ink-soft: light-dark(#4c5d54, #a3b2a9);
+  --line: light-dark(#c3cec5, #38453f);
+  --line-strong: light-dark(#75877c, #6f8177);
+  --accent: light-dark(#1e5b45, #86cbaa);
+  --accent-wash: light-dark(#cfe0d5, #294238);
+  --on-accent: light-dark(#ffffff, #10201a);
+  --pencil: light-dark(#b52d22, #ff8a7c);
+  --shade: light-dark(rgb(28 42 36 / 0.28), rgb(0 0 0 / 0.6));
+
+  /* Large surfaces. Themes with a picture make these see-through. */
+  --titlebar-bg: var(--strip);
+  --tab-bg: color-mix(in srgb, var(--strip) 55%, var(--bar));
+  --toolbar-bg: var(--bar);
+  --side-bg: var(--panel);
+  --ledger-bg: var(--raised);
+  --counter-bg: var(--desk);
+  --ledger-place: stretch;
+  --ledger-room: 0px;
+  --ledger-end: 0px;
+  /* Along the top of the open tab, where its colour alone doesn't set it apart. */
+  --tab-line: transparent;
+  --state-bg: var(--desk);
+  --desk-bg: var(--desk);
+  --scene: none;
+  --scene-small: none;
+  --stars-far: none;
+  --stars-near: none;
+  --drift: none;
+  --twinkle: none;
+
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-large: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  /* Page numbers look like the stamp of a numbering machine. */
+  --font-stamp: Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif;
+
+  --text-s: 12px;
+  --text-m: 13.5px;
+  --text-l: 17px;
+  --radius: 4px;
+}
+
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: var(--desk-bg);
+  color: var(--ink);
+  font: var(--text-m) / 1.45 var(--font);
+  overflow: hidden;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] { display: none !important; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.icon { width: 20px; height: 20px; flex: none; display: block; }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  cursor: pointer;
+}
+.button:hover { background: var(--hover); }
+.button:disabled { opacity: 0.5; cursor: default; }
+.button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.button.primary:hover { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
+.button.danger { color: var(--pencil); border-color: currentColor; }
+
+.link { border: 0; padding: 4px 0; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+.link:hover { color: var(--ink); }
+
+.field {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  user-select: text;
+}
+.field[aria-invalid="true"] { border-color: var(--pencil); }
+
+dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 22px 24px 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bar);
+  color: var(--ink);
+  box-shadow: 0 18px 50px var(--shade);
+}
+dialog::backdrop { background: var(--shade); }
+dialog h2 { margin: 0 0 8px; font: 600 var(--text-l) / 1.3 var(--font-large); }
+dialog p { margin: 0 0 14px; color: var(--ink-soft); overflow-wrap: anywhere; }
+dialog .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+dialog .error { color: var(--pencil); min-height: 1.45em; margin: 6px 0 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

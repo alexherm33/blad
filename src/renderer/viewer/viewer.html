@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Document</title>
+  <link rel="stylesheet" href="/pdfjs/web/pdf_viewer.css">
+  <script src="../theme-start.js"></script>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../themes.css">
+  <link rel="stylesheet" href="viewer.css">
+  <script type="module" src="viewer.js"></script>
+</head>
+<body data-tool="select">
+  <div class="toolbar" role="toolbar" aria-label="Document">
+    <div class="group">
+      <button id="toggle-rail" type="button" data-icon="rail" title="Show or hide the page rail (F4)" aria-label="Page rail" aria-pressed="true"></button>
+      <button id="save" type="button" data-icon="save" title="Save (Ctrl+S)" aria-label="Save" disabled></button>
+      <button id="print" type="button" data-icon="print" title="Print (Ctrl+P)" aria-label="Print"></button>
+    </div>
+    <div class="group">
+      <button id="previous" type="button" data-icon="up" title="Previous page" aria-label="Previous page"></button>
+      <button id="next" type="button" data-icon="down" title="Next page" aria-label="Next page"></button>
+      <input id="page" class="stamp" type="text" inputmode="numeric" autocomplete="off" aria-label="Page" value="1">
+      <span id="page-count" class="stamp"></span>
+    </div>
+    <div class="group">
+      <button id="zoom-out" type="button" data-icon="minus" title="Zoom out (Ctrl+−)" aria-label="Zoom out"></button>
+      <select id="zoom" class="stamp" aria-label="Zoom">
+        <option value="page-width">Fit width</option>
+        <option value="page-fit">Fit page</option>
+        <option value="page-actual">Actual size</option>
+        <option id="zoom-custom" value="custom" hidden></option>
+        <option value="0.5">50%</option>
+        <option value="0.75">75%</option>
+        <option value="1.25">125%</option>
+        <option value="1.5">150%</option>
+        <option value="2">200%</option>
+        <option value="3">300%</option>
+        <option value="4">400%</option>
+      </select>
+      <button id="zoom-in" type="button" data-icon="plus" title="Zoom in (Ctrl++)" aria-label="Zoom in"></button>
+    </div>
+    <div class="group tools" role="group" aria-label="Tools">
+      <button type="button" data-tool="select" data-icon="select" title="Select text (V)" aria-label="Select" aria-pressed="true"><span>Select</span></button>
+      <button type="button" data-tool="highlight" data-icon="highlight" title="Highlight, underline or strike out (H, U, K)" aria-label="Highlight" aria-pressed="false"><span>Highlight</span></button>
+      <button type="button" data-tool="draw" data-icon="draw" title="Draw, line, arrow or box (D, L, A, B)" aria-label="Draw" aria-pressed="false"><span>Draw</span></button>
+      <button type="button" data-tool="text" data-icon="text" title="Type on the page (T)" aria-label="Text" aria-pressed="false"><span>Text</span></button>
+      <button type="button" data-tool="image" data-icon="image" title="Put an image on the page" aria-label="Image" aria-pressed="false"><span>Image</span></button>
+      <button type="button" data-tool="stamp" data-icon="stamp" title="Stamp (M)" aria-label="Stamp" aria-pressed="false"><span>Stamp</span></button>
+      <button type="button" data-tool="sign" data-icon="sign" title="Sign (S)" aria-label="Sign" aria-pressed="false"><span>Sign</span></button>
+    </div>
+    <div class="group last">
+      <button id="find" type="button" data-icon="find" title="Find (Ctrl+F)" aria-label="Find"></button>
+      <button id="view-menu" type="button" data-icon="view" title="View" aria-label="View" aria-haspopup="menu"></button>
+      <button id="more-menu" type="button" data-icon="more" title="More" aria-label="More" aria-haspopup="menu"></button>
+    </div>
+  </div>
+  <div id="strip" class="strip" hidden></div>
+
+  <div class="bench">
+    <aside id="rail" class="rail" aria-label="Page rail">
+      <div class="segments" role="tablist" aria-label="Show in rail">
+        <button type="button" role="tab" data-panel="pages" aria-selected="true">Pages</button>
+        <button type="button" role="tab" data-panel="outline" aria-selected="false">Bookmarks</button>
+        <button type="button" role="tab" data-panel="notes" aria-selected="false">Notes</button>
+      </div>
+      <div id="panel-pages" class="panel sheets-panel">
+        <ol id="sheets" class="sheets" role="listbox" aria-multiselectable="true" aria-label="Pages"></ol>
+        <div class="sheet-actions" role="toolbar" aria-label="Selected pages">
+          <span id="sheet-tally"></span>
+          <button id="turn-left" type="button" data-icon="rotateLeft" title="Turn left" aria-label="Turn left"></button>
+          <button id="turn-right" type="button" data-icon="rotateRight" title="Turn right" aria-label="Turn right"></button>
+          <button id="pull-out" type="button" data-icon="extract" title="Copy to a new PDF" aria-label="Copy to a new PDF"></button>
+          <button id="put-in" type="button" data-icon="plus" title="Add pages after this one" aria-label="Add pages after this one" aria-haspopup="menu"></button>
+          <button id="remove" type="button" data-icon="trash" title="Delete pages (Del)" aria-label="Delete pages"></button>
+        </div>
+      </div>
+      <div id="panel-outline" class="panel" hidden></div>
+      <div id="panel-notes" class="panel" hidden></div>
+      <div id="rail-edge" class="rail-edge" role="separator" aria-orientation="vertical" aria-label="Rail width" tabindex="0"></div>
+    </aside>
+
+    <main class="desk">
+      <div id="container" class="container" tabindex="0" aria-label="Pages"><div id="viewer" class="pdfViewer"></div></div>
+      <div id="findbar" class="findbar" role="search" hidden>
+        <input type="search" class="field" placeholder="Find in document" aria-label="Find in document">
+        <output aria-live="polite"></output>
+        <button type="button" data-find="up" title="Previous match (Shift+Enter)" aria-label="Previous match"></button>
+        <button type="button" data-find="down" title="Next match (Enter)" aria-label="Next match"></button>
+        <button type="button" data-find="close" title="Close (Esc)" aria-label="Close find"></button>
+        <label class="check"><input type="checkbox"> Match case</label>
+        <label class="check"><input type="checkbox"> Whole words</label>
+        <p class="scan-hint" hidden>Some pages are scans, and their text isn’t searched. <button type="button" class="link">Make them searchable</button></p>
+      </div>
+      <div id="state" class="state" role="status">Opening…</div>
+      <div id="job" class="job" role="status" hidden><span></span><button type="button" class="link">Stop</button></div>
+      <div id="toast" class="toast" role="status" hidden></div>
+    </main>
+  </div>
+</body>
+</html>

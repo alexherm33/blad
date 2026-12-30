@@ -1,0 +1,435 @@
+'use strict';
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, safeStorage, screen, session, shell } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { pdfPathsFromArgv, readPdf, writeAtomic, explain, JsonStore } = require('./files.js');
+const { RecoveryStore } = require('./recovery.js');
+const { usableBounds } = require('./bounds.js');
+const THEMES = require('../renderer/themes.json');
+
+const ORIGIN = 'app://blad';
+const RENDERER = path.join(__dirname, '..', 'renderer');
+const MODULES = path.join(__dirname, '..', '..', 'node_modules');
+/** Folders outside the renderer that the window may read from. */
+const MOUNTS = {
+  '/pdfjs/': path.join(MODULES, 'pdfjs-dist'),
+  '/pdf-lib/': path.join(MODULES, '@cantoo', 'pdf-lib'),
+  '/ocr/engine/': path.join(MODULES, 'tesseract.js', 'dist'),
+  '/ocr/core/': path.join(MODULES, 'tesseract.js-core'),
+};
+const LANGUAGE_FILE = /^\/ocr\/languages\/((nld|eng|fra|deu)\.traineddata\.gz)$/;
+const MAX_RECENTS = 40;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.wasm': 'application/wasm',
+  '.ttf': 'font/ttf',
+};
+
+// A PDF is untrusted input. Nothing in the window may reach the network.
+const CSP = [
+  "default-src 'none'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "worker-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data: blob:",
+  "connect-src 'self' data: blob:",
+  "frame-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } },
+]);
+
+// Used by the automated tests, so they never touch the real settings.
+if (process.env.BLAD_USER_DATA) app.setPath('userData', process.env.BLAD_USER_DATA);
+
+let win = null;
+let rendererReady = false;
+let closeConfirmed = false;
+let queuedPaths = [];
+let settings;
+let recents;
+let recovery;
+/** Files the user picked, dropped or launched. Only these may be written without a dialog. */
+const writable = new Set();
+
+const samePath = (a, b) => a.toLowerCase() === b.toLowerCase();
+const isWritable = (file) => [...writable].some((known) => samePath(known, file));
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv, cwd) => {
+    openPaths(pdfPathsFromArgv(argv.slice(1), cwd));
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+  app.whenReady().then(start);
+}
+
+function openPaths(paths) {
+  if (!paths.length) return;
+  if (rendererReady && win) win.webContents.send('open-files', paths);
+  else queuedPaths.push(...paths);
+}
+
+async function start() {
+  app.setAppUserModelId('be.blad.reader');
+  const userData = app.getPath('userData');
+  await fs.mkdir(userData, { recursive: true });
+  settings = await new JsonStore(path.join(userData, 'settings.json'), {
+    theme: 'system',
+    movingBackground: true,
+    darkPages: false,
+    rail: true,
+    railWidth: 208,
+    defaultZoom: 'page-width',
+    bounds: null,
+    maximized: false,
+    signatures: null,
+    stamps: [],
+    scanLanguages: null,
+  }).load();
+  recovery = new RecoveryStore(path.join(userData, 'recovery'));
+  recents = await new JsonStore(path.join(userData, 'recents.json'), { files: [] }).load();
+  if (!Array.isArray(recents.data.files)) recents.data.files = [];
+  nativeTheme.themeSource = theme().scheme ?? 'system';
+
+  protocol.handle('app', serve);
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, done) => done(permission === 'clipboard-sanitized-write'));
+
+  queuedPaths.push(...pdfPathsFromArgv(process.argv.slice(1), process.cwd()));
+  createWindow();
+}
+
+async function serve(request) {
+  const url = new URL(request.url);
+  let name;
+  try {
+    name = decodeURIComponent(url.pathname);
+  } catch {
+    return new Response('Not found', { status: 404 });
+  }
+  const mount = Object.keys(MOUNTS).find((prefix) => name.startsWith(prefix));
+  let root = MOUNTS[mount] ?? RENDERER;
+  let relative = mount ? name.slice(mount.length) : name;
+  const language = LANGUAGE_FILE.exec(name);
+  if (language) {
+    root = path.join(MODULES, '@tesseract.js-data', language[2], '4.0.0_best_int');
+    relative = language[1];
+  }
+  const file = path.join(root, relative);
+  if (url.host !== 'blad' || !file.startsWith(root + path.sep)) return new Response('Not found', { status: 404 });
+  try {
+    return new Response(await fs.readFile(file), {
+      headers: {
+        'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+        'content-security-policy': CSP,
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  } catch {
+    return new Response('Not found', { status: 404 });
+  }
+}
+
+const theme = () => THEMES.find(({ id }) => id === settings.data.theme) ?? THEMES[0];
+/** The colours of the theme, or of the one that Windows asks for. */
+const themeColors = () => (theme().strip ? theme() : THEMES.find(({ id }) => id === (nativeTheme.shouldUseDarkColors ? 'dark' : 'light')));
+/** Behind the buttons that Windows draws. A picture runs on underneath them. */
+const titleBarColors = () => {
+  const { strip, ink, picture } = themeColors();
+  return { color: picture ? '#00000000' : strip, symbolColor: ink, height: 40 };
+};
+
+function createWindow() {
+  const { bounds, maximized } = settings.data;
+  win = new BrowserWindow({
+    width: 1240,
+    height: 860,
+    // The automated tests put their window out of sight on purpose.
+    ...(process.env.BLAD_USER_DATA ? bounds : usableBounds(bounds, screen.getAllDisplays().map(({ workArea }) => workArea))),
+    minWidth: 480,
+    minHeight: 400,
+    show: false,
+    title: 'Blad',
+    backgroundColor: themeColors().strip,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: titleBarColors(),
+    icon: app.isPackaged ? undefined : path.join(__dirname, '..', '..', 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    },
+  });
+  win.removeMenu();
+  if (maximized) win.maximize();
+  win.once('ready-to-show', () => win.show());
+
+  const { webContents } = win;
+  webContents.setWindowOpenHandler(({ url }) => {
+    openExternal(url);
+    return { action: 'deny' };
+  });
+  const stayHome = (event) => {
+    if (!event.url.startsWith(`${ORIGIN}/`)) event.preventDefault();
+  };
+  webContents.on('will-navigate', stayHome);
+  webContents.on('will-frame-navigate', stayHome);
+  webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit') return;
+    rendererReady = false;
+    dialog.showErrorBox('Blad ran into a problem', `The window stopped working (${details.reason}) and will reload. It then offers your unsaved changes back.`);
+    win?.webContents.reload();
+  });
+
+  // Otherwise a document that never finishes would keep the window from closing.
+  let asking = false;
+  webContents.on('unresponsive', async () => {
+    if (asking || !win) return;
+    asking = true;
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      message: 'Blad isn’t responding',
+      detail: 'It may still be working on a large document. If you close it, Blad offers your unsaved changes back the next time.',
+      buttons: ['Keep waiting', 'Close Blad'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    asking = false;
+    if (response === 1) win?.destroy();
+  });
+
+  win.on('close', (event) => {
+    settings.data.maximized = win.isMaximized();
+    if (!win.isFullScreen()) settings.data.bounds = win.getNormalBounds();
+    settings.changed();
+    if (closeConfirmed || !rendererReady) return;
+    event.preventDefault();
+    win.webContents.send('close-request');
+  });
+  win.on('closed', () => {
+    win = null;
+  });
+  win.on('enter-full-screen', () => win.webContents.send('fullscreen', true));
+  win.on('leave-full-screen', () => win.webContents.send('fullscreen', false));
+
+  win.loadURL(`${ORIGIN}/index.html?theme=${theme().id}`);
+}
+
+function showThemeInTitleBar() {
+  win?.setTitleBarOverlay(titleBarColors());
+  win?.setBackgroundColor(themeColors().strip);
+}
+nativeTheme.on('updated', showThemeInTitleBar);
+
+app.on('window-all-closed', async () => {
+  await Promise.all([settings?.flush(), recents?.flush()]);
+  app.quit();
+});
+
+function openExternal(target) {
+  let url;
+  try {
+    url = new URL(target);
+  } catch {
+    return;
+  }
+  if (['https:', 'http:', 'mailto:'].includes(url.protocol)) shell.openExternal(url.href);
+}
+
+/* ---------- requests from the window ---------- */
+
+function handle(channel, handler) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!event.senderFrame?.url.startsWith(`${ORIGIN}/`)) throw new Error('Unknown sender');
+    return handler(...args);
+  });
+}
+
+const PDF_FILTER = [{ name: 'PDF documents', extensions: ['pdf'] }];
+
+handle('files:pick', async (options = {}) => {
+  const extensions = options.images ? ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] : ['pdf'];
+  const result = await dialog.showOpenDialog(win, {
+    title: options.title,
+    buttonLabel: options.button,
+    filters: [{ name: options.images ? 'PDF documents and images' : 'PDF documents', extensions }],
+    properties: options.multiple === false ? ['openFile'] : ['openFile', 'multiSelections'],
+  });
+  if (!options.images) return result.canceled ? [] : result.filePaths;
+  // Images are only ever read straight from this dialog, never by path from the window.
+  const files = [];
+  for (const file of result.canceled ? [] : result.filePaths) {
+    files.push({ name: path.basename(file), pdf: /\.pdf$/i.test(file), data: await fs.readFile(file) });
+  }
+  return files;
+});
+
+handle('files:read', async (file, { remember = true } = {}) => {
+  if (typeof file !== 'string' || !/\.pdf$/i.test(file)) return { ok: false, message: explain({ code: 'NOT_PDF' }) };
+  const full = path.resolve(file);
+  try {
+    const { data, mtimeMs } = await readPdf(full);
+    writable.add(full);
+    const known = recents.data.files.find((entry) => samePath(entry.path, full));
+    if (remember) touchRecent(full);
+    return {
+      ok: true,
+      path: full,
+      name: path.basename(full),
+      data,
+      mtimeMs,
+      view: known ? { page: known.page, scale: known.scale } : null,
+    };
+  } catch (error) {
+    return { ok: false, missing: error.code === 'ENOENT', name: path.basename(full), message: explain(error) };
+  }
+});
+
+handle('files:save', async ({ path: file, data, mtimeMs, force }) => {
+  if (!isWritable(file)) return { ok: false, message: 'Use Save as for this document.' };
+  try {
+    if (!force) {
+      const current = await fs.stat(file).catch(() => null);
+      if (current && Math.abs(current.mtimeMs - mtimeMs) > 1) return { ok: false, changed: true };
+    }
+    return { ok: true, mtimeMs: await writeAtomic(file, data) };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+});
+
+handle('files:save-as', async ({ name, dir, data, kind = 'pdf' }) => {
+  const folder = dir || app.getPath('documents');
+  const result = await dialog.showSaveDialog(win, {
+    defaultPath: path.join(folder, path.basename(name)),
+    filters: kind === 'pdf' ? PDF_FILTER : [],
+  });
+  if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+  let file = result.filePath;
+  if (kind === 'pdf' && !/\.pdf$/i.test(file)) file += '.pdf';
+  try {
+    const mtimeMs = await writeAtomic(file, data);
+    if (kind === 'pdf') {
+      writable.add(file);
+      touchRecent(file);
+    }
+    return { ok: true, path: file, name: path.basename(file), mtimeMs };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+});
+
+handle('files:show', (file) => {
+  if (isWritable(file)) shell.showItemInFolder(file);
+});
+
+function touchRecent(file) {
+  const { files } = recents.data;
+  const index = files.findIndex((entry) => samePath(entry.path, file));
+  const entry = index >= 0 ? files.splice(index, 1)[0] : { path: file };
+  files.unshift({ ...entry, path: file, opened: Date.now() });
+  files.length = Math.min(files.length, MAX_RECENTS);
+  recents.changed();
+  app.addRecentDocument(file);
+}
+
+handle('recents:list', () =>
+  recents.data.files.map((entry) => ({ ...entry, name: path.basename(entry.path), dir: path.dirname(entry.path) })),
+);
+handle('recents:forget', (file) => {
+  recents.data.files = recents.data.files.filter((entry) => !samePath(entry.path, file));
+  recents.changed();
+});
+handle('recents:clear', () => {
+  recents.data.files = [];
+  app.clearRecentDocuments();
+  recents.changed();
+});
+handle('recents:view', (file, { page, pages, scale }) => {
+  const entry = recents.data.files.find((known) => samePath(known.path, file));
+  if (!entry) return;
+  Object.assign(entry, { page, pages, scale });
+  recents.changed();
+});
+
+/* Copies of unsaved work */
+handle('recovery:write', (copy) => recovery.write(copy));
+handle('recovery:remove', (id) => recovery.remove(id));
+handle('recovery:list', () => recovery.list());
+handle('recovery:read', async (id) => {
+  const copy = await recovery.read(id);
+  // This path was written down by Blad itself when the user had the file open.
+  if (copy.path) writable.add(copy.path);
+  return copy;
+});
+
+const PUBLIC_SETTINGS = ['theme', 'movingBackground', 'darkPages', 'rail', 'railWidth', 'defaultZoom', 'stamps', 'scanLanguages'];
+handle('settings:get', () => Object.fromEntries(PUBLIC_SETTINGS.map((key) => [key, settings.data[key]])));
+handle('settings:set', (changes) => {
+  for (const key of PUBLIC_SETTINGS) if (key in changes) settings.data[key] = changes[key];
+  if ('theme' in changes) {
+    nativeTheme.themeSource = theme().scheme ?? 'system';
+    showThemeInTitleBar(); // Between two dark themes Windows itself notices no change.
+  }
+  settings.changed();
+});
+
+// Signatures are encrypted with the Windows account, so copying the file elsewhere is useless.
+handle('signatures:get', () => {
+  const { signatures } = settings.data;
+  if (!signatures || !safeStorage.isEncryptionAvailable()) return [];
+  try {
+    return JSON.parse(safeStorage.decryptString(Buffer.from(signatures, 'base64')));
+  } catch {
+    return [];
+  }
+});
+handle('signatures:set', (list) => {
+  if (!safeStorage.isEncryptionAvailable()) return false;
+  settings.data.signatures = list.length ? safeStorage.encryptString(JSON.stringify(list)).toString('base64') : null;
+  settings.changed();
+  return true;
+});
+
+handle('window:print', ({ landscape = false, name = 'Document' } = {}) =>
+  new Promise((resolve) => {
+    win.setTitle(name);
+    win.webContents.print({ silent: false, printBackground: true, landscape, margins: { marginType: 'none' } }, (ok, reason) => {
+      win?.setTitle('Blad');
+      resolve({ ok, reason });
+    });
+  }),
+);
+handle('window:fullscreen', (on) => win.setFullScreen(Boolean(on)));
+handle('window:ready', () => {
+  rendererReady = true;
+  const paths = queuedPaths;
+  queuedPaths = [];
+  return paths;
+});
+handle('window:close-confirmed', () => {
+  closeConfirmed = true;
+  win.close();
+});
+handle('system:default-apps', () => shell.openExternal('ms-settings:defaultapps'));
+handle('system:about', () => ({ version: app.getVersion(), packaged: app.isPackaged }));

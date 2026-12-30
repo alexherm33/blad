@@ -1,0 +1,205 @@
+/*
+ * Every theme gives its own values to the names in tokens.css. The names and the colours of the
+ * Windows title bar are in themes.json. --pencil stays a red: it means marks and unsaved changes.
+ */
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+
+/* Yellowed paper and brown ink, easy on the eyes. */
+[data-theme="paper"] {
+  color-scheme: light;
+  --desk: #cbbd9f;
+  --strip: #ddd1b8;
+  --bar: #f7f0e0;
+  --panel: #ede3cd;
+  --raised: #fffaf0;
+  --hover: #e7dbc0;
+  --ink: #33291b;
+  --ink-soft: #655740;
+  --line: #d6c8aa;
+  --line-strong: #8d7c5e;
+  --accent: #74450f;
+  --accent-wash: #e8d5ad;
+  --on-accent: #ffffff;
+  --pencil: #ab2a1f;
+  --shade: rgb(51 41 27 / 0.3);
+}
+
+/* Black, with a highlighter's yellow. Also the clearest one for poor eyesight. */
+[data-theme="black"] {
+  color-scheme: dark;
+  --desk: #000000;
+  --strip: #000000;
+  --bar: #0e0e0d;
+  --panel: #080807;
+  --raised: #1c1c1a;
+  --hover: #292926;
+  --ink: #f4f4f2;
+  --ink-soft: #b4b4ae;
+  --line: #2e2e2b;
+  --line-strong: #83837b;
+  --accent: #ffe15c;
+  --tab-line: #ffe15c;
+  --accent-wash: #3b3511;
+  --on-accent: #1a1700;
+  --pencil: #ff8a7c;
+  --shade: rgb(0 0 0 / 0.75);
+}
+
+/* ---------- with a picture behind the window ---------- */
+
+[data-theme="nebula"] {
+  color-scheme: dark;
+  --desk: #1a0f38;
+  --strip: #150b2f;
+  --bar: #21143f;
+  --panel: #1a1036;
+  --raised: #312057;
+  --hover: #3b2a69;
+  --ink: #f1eaff;
+  --ink-soft: #c5b8e6;
+  --line: #453478;
+  --line-strong: #8d7bc6;
+  --accent: #cbb0ff;
+  --accent-wash: #37398c;
+  --on-accent: #1d1040;
+  --pencil: #ff93a0;
+  --shade: rgb(6 2 20 / 0.62);
+  --scene: url(/scenes/nebula.webp);
+  --scene-small: url(/scenes/nebula-small.webp);
+  --stars-far: url(/scenes/stars-far.webp);
+  --twinkle: twinkle;
+  --stars-near: url(/scenes/stars-near.webp);
+}
+
+/* From space: black and steel blue, with the turquoise of shallow sea. */
+[data-theme="earth"] {
+  color-scheme: dark;
+  --desk: #07111d;
+  --strip: #050b14;
+  --bar: #0b1826;
+  --panel: #08131f;
+  --raised: #17293b;
+  --hover: #20364b;
+  --ink: #e8f1fb;
+  --ink-soft: #aabfd3;
+  --line: #243b51;
+  --line-strong: #6a89a6;
+  --accent: #74dcd6;
+  --accent-wash: #124a5c;
+  --on-accent: #04211f;
+  --pencil: #ff9488;
+  --shade: rgb(0 4 10 / 0.68);
+  --scene: url(/scenes/earth.webp);
+  --scene-small: url(/scenes/earth-small.webp);
+  --stars-far: url(/scenes/stars-far.webp);
+  --twinkle: twinkle;
+  --stars-near: url(/scenes/stars-near.webp);
+}
+
+/* Snow in the morning: ice blue, with the deep blue of the shadows. */
+[data-theme="mountains"] {
+  color-scheme: light;
+  --desk: #c3d7e9;
+  --strip: #cfe0ef;
+  --bar: #f4f8fc;
+  --panel: #e6eff7;
+  --raised: #ffffff;
+  --hover: #d8e6f2;
+  --ink: #14283c;
+  --ink-soft: #2b4157;
+  --line: #c3d3e2;
+  --line-strong: #6c87a1;
+  --accent: #1a5a90;
+  --accent-wash: #cfe3f5;
+  --on-accent: #ffffff;
+  --pencil: #a01b15;
+  --shade: rgb(20 40 66 / 0.28);
+  --scene: url(/scenes/mountains.webp);
+  --scene-small: url(/scenes/mountains-small.webp);
+}
+
+/* Night blue, with the green of the light itself. */
+[data-theme="aurora"] {
+  color-scheme: dark;
+  --desk: #0a1a33;
+  --strip: #08142a;
+  --bar: #0d2038;
+  --panel: #0a1a30;
+  --raised: #17334f;
+  --hover: #1f4262;
+  --ink: #e6f3f7;
+  --ink-soft: #a9c3d3;
+  --line: #234563;
+  --line-strong: #6690ad;
+  --accent: #7bea9f;
+  --accent-wash: #124a48;
+  --on-accent: #05230f;
+  --pencil: #ff9c92;
+  --shade: rgb(2 8 20 / 0.64);
+  --scene: url(/scenes/aurora.webp);
+  --scene-small: url(/scenes/aurora-small.webp);
+}
+
+[data-theme="sea"] {
+  color-scheme: dark;
+  --desk: #062339;
+  --strip: #04182a;
+  --bar: #082940;
+  --panel: #062236;
+  --raised: #113d5b;
+  --hover: #194d6f;
+  --ink: #e4f3fb;
+  --ink-soft: #a9cade;
+  --line: #1c4d6c;
+  --line-strong: #6397b5;
+  --accent: #82d7f2;
+  --accent-wash: #11506f;
+  --on-accent: #04202f;
+  --pencil: #ff9a8c;
+  --shade: rgb(0 10 20 / 0.62);
+  --scene: url(/scenes/sea.webp);
+  --scene-small: url(/scenes/sea-small.webp);
+}
+
+[data-theme="sunrise"] {
+  color-scheme: light;
+  --desk: #eccfd3;
+  --strip: #ecd3da;
+  --bar: #fff7f3;
+  --panel: #fdece8;
+  --raised: #ffffff;
+  --hover: #f8dfdf;
+  --ink: #3a2236;
+  --ink-soft: #694d63;
+  --line: #e8cccd;
+  --line-strong: #a47f8d;
+  --accent: #7f3568;
+  --accent-wash: #f4d3e0;
+  --on-accent: #ffffff;
+  --pencil: #ad2620;
+  --shade: rgb(74 40 66 / 0.28);
+  --scene: url(/scenes/sunrise.webp);
+  --scene-small: url(/scenes/sunrise-small.webp);
+}
+
+/* Bars let the picture through, as far as the text on them stays easy to read. */
+:is([data-theme="nebula"], [data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="sea"], [data-theme="sunrise"]) {
+  --titlebar-bg: color-mix(in srgb, var(--strip) 62%, transparent);
+  --tab-bg: color-mix(in srgb, var(--bar) 50%, transparent);
+  --toolbar-bg: color-mix(in srgb, var(--bar) 80%, transparent);
+  --side-bg: color-mix(in srgb, var(--panel) 76%, transparent);
+  --ledger-bg: color-mix(in srgb, var(--bar) 80%, transparent);
+  --counter-bg: color-mix(in srgb, var(--panel) 72%, transparent);
+  --state-bg: color-mix(in srgb, var(--desk) 82%, transparent);
+  /* The list of recent files is a sheet on the picture, no taller than it needs to be. */
+  --ledger-place: start;
+  --ledger-room: 28px;
+  --ledger-end: 18px;
+  --tab-line: var(--accent);
+  --desk-bg: transparent;
+  --drift: scene-drift;
+}
+
+/* These move by themselves (see scenes.js), so their picture stays in place. */
+:is([data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"]) { --drift: none; }

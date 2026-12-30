@@ -1,0 +1,254 @@
+/* PDF.js uses this icon but leaves defining it to the page. */
+:root { --comment-edit-button-icon: url(/pdfjs/web/images/comment-editButton.svg); }
+
+body { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+
+/* ---------- toolbar ---------- */
+
+.toolbar {
+  grid-row: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: 48px;
+  padding: 6px 10px;
+  background: var(--toolbar-bg);
+  border-bottom: 1px solid var(--line);
+}
+.group { display: flex; align-items: center; gap: 2px; }
+.group.tools { margin-inline: auto; }
+.toolbar button, .sheet-actions button, .findbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.toolbar button:hover, .sheet-actions button:hover, .findbar button:hover { background: var(--hover); }
+.toolbar button:disabled { color: var(--ink-soft); opacity: 0.55; background: none; cursor: default; }
+.toolbar button[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent); }
+/* Something to save: the button takes the red of the tab's dot. */
+#save:not(:disabled) { color: var(--pencil); }
+#page { width: 48px; height: 30px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--raised); text-align: center; user-select: text; }
+#page-count { padding-left: 4px; color: var(--ink-soft); white-space: nowrap; }
+#zoom { height: 30px; width: 104px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--raised); }
+.stamp { font-family: var(--font-stamp); font-variant-numeric: tabular-nums; }
+@media (max-width: 1260px) {
+  .tools span { display: none; }
+}
+@media (max-width: 880px) {
+  .toolbar { column-gap: 6px; padding-inline: 6px; }
+  .toolbar .group { gap: 0; }
+}
+
+/* ---------- options of the active tool ---------- */
+
+.strip { grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; min-height: 46px; padding: 6px 16px; background: var(--side-bg); border-bottom: 1px solid var(--line); }
+.strip .hint { margin: 0; color: var(--ink-soft); }
+.kinds { display: flex; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--raised); }
+.kinds button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-right: 1px solid var(--line); background: none; cursor: pointer; }
+.kinds button:first-child { border-radius: 3px 0 0 3px; }
+.kinds button:last-child { border-right: 0; border-radius: 0 3px 3px 0; }
+.kinds button:hover { background: var(--hover); }
+.kinds button[aria-checked="true"] { background: var(--accent-wash); color: var(--accent); }
+.kinds .icon { width: 17px; height: 17px; }
+.stamp-tools { display: grid; gap: 8px; }
+.stamps, .stamp-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.stamp-options { gap: 8px 14px; }
+.stamp-options .field { width: 170px; min-height: 32px; }
+.stamp-options .button { min-height: 32px; margin-left: -6px; }
+.rubber { height: 30px; padding: 0 9px; border: 2px solid var(--stamp); border-radius: 4px; background: #fff; color: var(--stamp); font: 700 13px var(--font-stamp); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
+.rubber:hover { background: color-mix(in srgb, var(--stamp) 12%, #fff); }
+.swatches { display: flex; gap: 6px; }
+.swatches button { width: 28px; height: 28px; padding: 0; border: 3px solid var(--panel); border-radius: 50%; background: var(--swatch); box-shadow: 0 0 0 1px var(--line-strong); cursor: pointer; }
+.swatches button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--ink); }
+.slider { display: flex; align-items: center; gap: 8px; }
+.slider input { width: 110px; accent-color: var(--accent); }
+.slider output { min-width: 34px; }
+.signatures { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.signature-slot { position: relative; display: block; }
+.signature { display: block; width: 128px; height: 44px; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: #fff; cursor: pointer; }
+.signature:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.signature svg { width: 100%; height: 100%; }
+.signature-remove { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--raised); cursor: pointer; opacity: 0; }
+.signature-slot:hover .signature-remove, .signature-remove:focus-visible { opacity: 1; }
+.signature-remove .icon { width: 13px; height: 13px; }
+.inked path { fill: none; stroke: #16191a; stroke-linecap: round; stroke-linejoin: round; }
+.inked.filled path { fill: #16191a; stroke: none; }
+
+/* ---------- bench: rail and desk ---------- */
+
+.bench { grid-row: 3; display: flex; min-height: 0; }
+
+.rail { position: relative; display: flex; flex-direction: column; flex: none; min-height: 0; background: var(--side-bg); border-right: 1px solid var(--line); }
+.rail-edge { position: absolute; inset: 0 -4px 0 auto; width: 8px; z-index: 2; cursor: ew-resize; touch-action: none; }
+.rail-edge:hover, .rail-edge:focus-visible { background: color-mix(in srgb, var(--accent) 40%, transparent); outline: 0; }
+.segments { display: flex; padding: 0 6px; border-bottom: 1px solid var(--line); }
+.segments button { flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 4px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink-soft); font-size: var(--text-s); cursor: pointer; }
+.segments button:hover { color: var(--ink); }
+.segments button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); font-weight: 600; }
+.panel { flex: 1; min-height: 0; overflow-y: auto; }
+.empty { margin: 0; padding: 16px; color: var(--ink-soft); }
+
+/* The binder: punched sheets on a spine. */
+.sheets-panel { display: flex; flex-direction: column; overflow: hidden; }
+.sheets { flex: 1; min-height: 0; margin: 0; padding: 8px 0 24px; overflow-y: auto; list-style: none; --aspect: 0.707; }
+.sheets li { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; padding: 8px 18px 8px 0; cursor: pointer; }
+.sheets li:hover { background: var(--hover); }
+.sheets li.selected { background: var(--accent-wash); }
+.sheets li:focus-visible { outline-offset: -2px; }
+.sheets .stamp { grid-column: 1; grid-row: 1; justify-self: center; color: var(--ink-soft); font-size: 14px; }
+.sheets li.current .stamp { color: var(--ink); font-weight: 700; }
+.paper { grid-column: 2; grid-row: 1; justify-self: center; width: min(100%, 132px * var(--fit, 1)); max-width: 132px; aspect-ratio: var(--aspect); background: #fff; box-shadow: 0 0 0 1px var(--line-strong), 0 2px 5px var(--shade); }
+.sheets li.current .paper { box-shadow: 0 0 0 2px var(--accent), 0 2px 5px var(--shade); }
+.paper canvas { display: block; width: 100%; height: 100%; }
+/* Punch holes, on the side where the binder holds the sheet. */
+.paper { position: relative; }
+.paper::before, .paper::after { content: ""; position: absolute; left: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--panel); box-shadow: inset 0 1px 1px var(--shade); }
+.paper::before { top: calc(50% - 22px); }
+.paper::after { top: calc(50% + 17px); }
+.sheets li.selected .paper::before, .sheets li.selected .paper::after { background: var(--accent-wash); }
+.drop-before::before, .drop-after::after { content: ""; position: absolute; inset: -2px 10px auto; height: 4px; border-radius: 2px; background: var(--accent); }
+.drop-after::after { inset: auto 10px -2px; }
+
+.sheet-actions { display: flex; align-items: center; gap: 0; padding: 4px 4px 4px 12px; border-top: 1px solid var(--line); background: var(--bar); }
+.sheet-actions span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-s); }
+.sheet-actions button { min-width: 26px; padding: 0 3px; }
+.sheet-actions .icon { width: 18px; height: 18px; }
+
+#panel-outline { padding: 8px 6px 24px; }
+#panel-outline ul { margin: 0; padding: 0; list-style: none; }
+#panel-outline ul ul { padding-left: 14px; }
+.outline-row { display: flex; align-items: flex-start; }
+.outline-row > .outline-link:only-child { margin-left: 22px; }
+.outline-link { flex: 1; min-width: 0; padding: 5px 6px; border: 0; border-radius: var(--radius); background: none; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.outline-link:hover { background: var(--hover); }
+.outline-toggle { display: grid; place-items: center; width: 22px; height: 30px; padding: 0; flex: none; border: 0; background: none; color: var(--ink-soft); cursor: pointer; }
+.outline-toggle .icon { width: 13px; height: 13px; transition: rotate 0.12s; }
+.outline-toggle[aria-expanded="false"] .icon { rotate: -90deg; }
+
+.notes { margin: 0; padding: 0 0 24px; list-style: none; }
+.notes li { border-bottom: 1px solid var(--line); }
+.note { display: block; width: 100%; padding: 10px 14px; border: 0; background: none; text-align: left; cursor: pointer; }
+.note:hover { background: var(--hover); }
+.note-about { display: flex; gap: 8px; color: var(--ink-soft); font-size: var(--text-s); }
+.note-about b { color: var(--ink); }
+.note-text { display: -webkit-box; margin-top: 2px; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
+
+.desk { position: relative; flex: 1; min-width: 0; background: var(--desk-bg); }
+/* Always with room for the scroll bar. Otherwise a page that just fits makes it come and go forever. */
+.container { position: absolute; inset: 0; overflow: auto; scrollbar-gutter: stable; padding-top: 12px; }
+.container:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--accent); }
+body[data-tool="select"] .container:focus-visible { box-shadow: none; }
+.pdfViewer { user-select: text; padding-bottom: 12px; }
+.pdfViewer .page { margin-bottom: 14px !important; box-shadow: 0 0 0 1px rgb(28 42 36 / 0.12), 0 3px 10px var(--shade); }
+.dark-pages .pdfViewer .page .canvasWrapper, .dark-pages .paper canvas { filter: invert(0.9) hue-rotate(180deg); }
+.dark-pages .pdfViewer .page { background: #1a1a1a; }
+/* What is selected is drawn as bands, by selecting.js. */
+.pdfViewer .textLayer ::selection { background: transparent; color: transparent; }
+.textLayer > svg.selected-text { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; transform: none; pointer-events: none; user-select: none; }
+.selected-text path { fill: rgb(0 90 255 / 0.24); }
+.dark-pages .selected-text path { fill: rgb(96 156 255 / 0.42); }
+/* One pointer for the whole drag, also over the white between words. */
+.textLayer.selecting, .textLayer.selecting .endOfContent { cursor: text; }
+/* Buttons that PDF.js puts on marks are laid out for the browser's own button text size. */
+.pdfViewer button { font: 13.333px / normal var(--font); }
+/* A shape while it is being drawn. */
+.shape-preview { position: absolute; inset: 0; z-index: 5; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.shape-preview path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+body:is([data-kind="line"], [data-kind="arrow"], [data-kind="box"]) .annotationEditorLayer.inkEditing { cursor: crosshair; }
+/* Inside a box you can keep drawing; only near its lines does a drawing take the click. */
+body[data-tool="draw"] .annotationEditorLayer .inkEditor:not(.selectedEditor, .reachable) { pointer-events: none; }
+/* The same for a selected one, such as the box you just drew, apart from its handles and buttons.
+   A finger can't hover, so there a selected drawing still takes every touch. */
+@media (pointer: fine) {
+  body[data-tool="draw"] .annotationEditorLayer .inkEditor.selectedEditor:not(.reachable) { pointer-events: none; }
+  body[data-tool="draw"] .inkEditor.selectedEditor:not(.reachable) > .resizers { pointer-events: none; }
+  body[data-tool="draw"] .inkEditor.selectedEditor:not(.reachable) :is(.resizer, .editToolbar) { pointer-events: auto; }
+}
+/* Alternative text needs an AI model in PDF.js; without one the button does nothing. */
+.editToolbar .altText { display: none !important; }
+
+/* ---------- find ---------- */
+
+.findbar { position: absolute; top: 10px; right: 26px; z-index: 5; display: grid; grid-template-columns: 210px 84px auto auto auto; align-items: center; gap: 2px 4px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bar); box-shadow: 0 6px 18px var(--shade); }
+.findbar output { padding-left: 6px; color: var(--ink-soft); font-size: var(--text-s); }
+.findbar.none output { color: var(--pencil); }
+.findbar .check { grid-row: 2; }
+.findbar .check:nth-of-type(1) { grid-column: 1; }
+.findbar .check:nth-of-type(2) { grid-column: 1; justify-self: end; }
+.scan-hint { grid-column: 1 / -1; grid-row: 3; margin: 4px 0 0; padding: 8px 4px 0; max-width: 390px; border-top: 1px solid var(--line); color: var(--ink-soft); font-size: var(--text-s); }
+.findbar .scan-hint .link { display: inline; min-width: 0; height: auto; padding: 0; color: var(--accent); }
+.check { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; cursor: pointer; }
+.check input { accent-color: var(--accent); margin: 0; }
+
+/* ---------- messages ---------- */
+
+.state { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; background: var(--state-bg); text-align: center; }
+.state strong { font: 600 var(--text-l) / 1.3 var(--font-large); }
+.state p { margin: 0 0 8px; max-width: 46ch; }
+.failed .toolbar, .failed .rail { opacity: 0.45; }
+.state.small { inset: 14px auto auto 50%; translate: -50% 0; padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bar); box-shadow: 0 6px 18px var(--shade); }
+.toast { position: absolute; bottom: 20px; left: 50%; z-index: 6; translate: -50% 0; display: flex; align-items: center; gap: 14px; max-width: calc(100% - 40px); padding: 9px 16px; border-radius: 6px; background: var(--ink); color: var(--bar); }
+.toast button { padding: 2px 4px; border: 0; background: none; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.job { position: absolute; right: 26px; bottom: 20px; z-index: 6; display: flex; align-items: center; gap: 14px; padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bar); box-shadow: 0 6px 18px var(--shade); font-variant-numeric: tabular-nums; }
+.languages { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0; padding: 0; border: 0; }
+.languages legend { margin-bottom: 4px; padding: 0; font-weight: 600; }
+.busy .bench,
+.busy #sheets li { cursor: progress; }
+
+/* ---------- menus, notes, dialogs ---------- */
+
+.menu { position: fixed; inset: auto; margin: 0; min-width: 230px; padding: 5px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bar); color: var(--ink); box-shadow: 0 8px 26px var(--shade); }
+.menu button { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: 100%; min-height: 32px; padding: 4px 10px 4px 28px; border: 0; border-radius: var(--radius); background: none; text-align: left; cursor: pointer; }
+.menu button:hover, .menu button:focus-visible { background: var(--accent-wash); outline: 0; }
+.menu button:disabled { opacity: 0.45; background: none; cursor: default; }
+.menu button[aria-checked="true"] span::before { content: "✓"; position: absolute; margin-left: -18px; }
+.menu kbd { color: var(--ink-soft); font: var(--text-s) var(--font); }
+.menu hr { margin: 5px 8px; border: 0; border-top: 1px solid var(--line); }
+
+.note-dialog { position: fixed; margin: 0; width: 300px; padding: 12px; }
+.note-dialog::backdrop { background: transparent; }
+.note-dialog textarea { display: block; resize: vertical; }
+.note-dialog .actions { margin-top: 10px; }
+.note-dialog .button { padding: 0 11px; }
+.note-popup { position: fixed; z-index: 20; max-width: 280px; max-height: 40vh; overflow-y: auto; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bar); box-shadow: 0 6px 18px var(--shade); user-select: text; }
+.note-popup p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 18px; margin: 12px 0 0; max-height: 60vh; overflow-y: auto; }
+.details dt { color: var(--ink-soft); }
+.details dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
+
+.signature-dialog { width: min(608px, calc(100vw - 32px)); }
+.signature-dialog .segments { margin: 0 0 14px; padding: 0; }
+.signature-dialog .segments button { flex: 0 0 auto; padding: 0 18px; font-size: inherit; }
+.pad { display: block; width: 100%; aspect-ratio: 560 / 200; border: 1px solid var(--line-strong); border-radius: var(--radius); background: linear-gradient(#5a7fae, #5a7fae) 50% 78% / 88% 1px no-repeat #fff; cursor: crosshair; touch-action: none; }
+.pad path { fill: none; stroke: #16191a; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.typed { height: 92px; background: #fff; color: #16191a; font-size: 40px; text-align: center; }
+.fonts { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 10px; }
+.fonts label { display: inline-flex; align-items: center; gap: 6px; }
+.fonts input { accent-color: var(--accent); }
+.shown:not(:empty) { height: 110px; margin-bottom: 12px; padding: 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: #fff; }
+.shown svg { width: 100%; height: 100%; }
+
+/* ---------- full screen ---------- */
+
+.presenting { background: #000; }
+.presenting .toolbar, .presenting .strip, .presenting .rail, .presenting .findbar { display: none; }
+.presenting .desk { background: #000; }
+.presenting .container { padding: 0; overflow: hidden; scrollbar-gutter: auto; }
+.presenting .pdfViewer .page { margin: 0 auto !important; box-shadow: none; }
+
+@media (max-width: 700px) {
+  .findbar { right: 10px; left: 10px; grid-template-columns: minmax(0, 1fr) auto auto auto auto; }
+  .rail { position: absolute; z-index: 5; inset: 0 auto 0 0; background: var(--panel); box-shadow: 0 0 20px var(--shade); }
+  .bench { position: relative; }
+}

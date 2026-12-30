@@ -1,0 +1,74 @@
+# Blad
+
+A PDF reader for Windows without ads, accounts or tracking. Blad itself makes no internet connections; web links in a PDF open in your browser.
+
+## Install
+
+Run `dist\Blad-Setup-1.4.0.exe`. The installer is too large to keep on GitHub; `npm install` and then `npm run dist` build it. It installs for your Windows account only, so no administrator password is needed. To update an older version, close Blad and run the new installer; your settings, recent files and signatures stay.
+
+The installer is not signed with a paid certificate, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+To open every PDF with Blad: click **Always open PDFs with Blad** on the home screen, search for `.pdf` and pick Blad.
+
+## What it does
+
+| | |
+|---|---|
+| Read | Tabs, search, bookmarks, links, zoom, two pages side by side, full screen, dark pages. Reopens a file where you left off. |
+| Mark up | Highlight, underline and strike out text. Draw by hand or with lines, arrows and boxes. Type on the page, add images, attach notes to marks. |
+| Stamp | Approved, Paid, Received, Draft, Copy, Confidential or your own words, with today's date if you like. |
+| Search scans | Reads the text in scanned pages, so you can search, select and copy it. |
+| Recover | Offers unsaved work back after a crash or power cut. |
+| Fill in and sign | Form fields, including sums the form works out itself. Draw, type or photograph a signature. |
+| Pages | Turn, move, delete, add, copy to a new PDF. Combine PDFs and images. Page changes can be undone. |
+| Print | All pages or a range, with your marks. |
+| Themes | Light, Dark, Old paper, Black, and six with a picture behind the window: Nebula, Earth, Mountains, Northern lights, Deep sea and Sunrise. |
+
+Marks are saved as standard PDF annotations, so other readers show them and you can change them later. Press **F1** in a document for the keyboard shortcuts. Other programs may call an underline a highlight, and a line, arrow, box or stamp a drawing or picture, because that is how Blad stores them.
+
+### Themes
+
+Choose one on the home screen, or in a document with **View > Theme**. The picture themes move slowly: in Earth the globe turns, in Mountains clouds and mist drift by, and in Northern lights the light waves over the fjord. Untick **Let the background move slowly** to stop that. It also stays still when animations are turned off in Windows. A theme only changes Blad, never your PDFs. To darken the pages themselves, use **View > Dark pages**.
+
+Mountains and Northern lights are made from real photographs: [Mountains](https://unsplash.com/photos/qJvpykJ5SKs) by Gabriel Garcia Marengo (Unsplash License) and [Northern lights](https://commons.wikimedia.org/wiki/File:Aurora_(140959963).jpeg) by Francesco Russo on Wikimedia Commons ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)). Both were cut into layers and coloured for Blad.
+
+### Search in scans
+
+Choose **More > Make scans searchable**, or click **Make them searchable** in the search bar. Pick the languages in the document: Dutch, English, French or German. Then save, and the text is in the PDF for other programs too.
+
+The reading happens on your computer, without internet. You can keep reading and marking meanwhile, or stop halfway and keep what is done. Clear, printed text works best, also when the paper is up to about 10 degrees crooked. It is not made for handwriting. Turn pages that lie on their side first.
+
+### Unsaved work
+
+About three seconds after a change, Blad puts a copy in `%APPDATA%\Blad\recovery`. With very large files it does so less often. The copy is removed when you save, or close without saving. If Blad stops unexpectedly, it offers the copies the next time it starts. Your own file only changes when you save.
+
+The copies are not encrypted, except those of PDFs that have a password themselves.
+
+## What it does not do
+
+- Change text that is already in a PDF.
+- Convert to Word or Excel.
+- Sign with a digital certificate, or check such signatures. The signature tool places an image of your signature. Changing a certificate-signed PDF can make that signature invalid.
+
+Turning a page or making scans searchable in a password-protected PDF keeps the password, but replaces a separate owner password, if there was one, with yours.
+
+## For developers
+
+```
+npm install      # once
+npm start        # run from source
+npm test         # unit tests and tests that drive the real app (about a minute)
+npm run dist     # build the installer into dist\
+```
+
+Built on Electron, [PDF.js](https://mozilla.github.io/pdf.js/), [pdf-lib](https://github.com/cantoo-scribe/pdf-lib) and, for scans, [Tesseract.js](https://github.com/naptha/tesseract.js).
+
+- `src/main` opens and saves files, prints and keeps settings. It is the only part that can touch the disk.
+- `src/renderer/shell.js` is the window: tabs, home screen, closing. Every document runs in its own frame, because PDF.js looks up form fields across the whole page and two open forms would otherwise mix.
+- `src/renderer/themes.json` and `themes.css` hold the themes. A new one needs an entry in both. `node build/scenes.mjs nebula` paints a picture again.
+- `src/renderer/scenes.js` lets the graphics card draw the themes that really move, each described in its own `scene-*.js`. Without a usable graphics card they show a still picture. `node build/earth.mjs ground clouds sky`, and then `still`, paints the pictures of Earth again. `node build/photos.mjs mountains aurora noise`, and then `still-mountains still-aurora`, cuts the photographs in `build/photos` into layers again.
+- `src/renderer/viewer` is one document. `safety.js` makes the recovery copies, `ocr.js` reads scans. `selecting.js` lets the text selection follow the mouse and draws it.
+
+Settings, the recent files list and saved signatures (encrypted for your Windows account) are in `%APPDATA%\Blad`.
+
+If `npm run dist` stops with `spawn EPERM`, Windows refused to start the freshly built program, most likely because a virus scanner was still checking it. Wait a moment and run it again.

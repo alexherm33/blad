@@ -1,0 +1,13 @@
+[
+  { "id": "system", "name": "Same as Windows" },
+  { "id": "light", "name": "Light", "scheme": "light", "strip": "#d3dbd4", "ink": "#1c2a24" },
+  { "id": "dark", "name": "Dark", "scheme": "dark", "strip": "#141b18", "ink": "#e3eae5" },
+  { "id": "paper", "name": "Old paper", "scheme": "light", "strip": "#ddd1b8", "ink": "#33291b" },
+  { "id": "black", "name": "Black", "scheme": "dark", "strip": "#000000", "ink": "#f4f4f2" },
+  { "id": "nebula", "name": "Nebula", "scheme": "dark", "strip": "#150b2f", "ink": "#f1eaff", "picture": true },
+  { "id": "earth", "name": "Earth", "scheme": "dark", "strip": "#050b14", "ink": "#e8f1fb", "picture": true },
+  { "id": "mountains", "name": "Mountains", "scheme": "light", "strip": "#cfe0ef", "ink": "#14283c", "picture": true, "photo": "Photo: Gabriel Garcia Marengo, Unsplash" },
+  { "id": "aurora", "name": "Northern lights", "scheme": "dark", "strip": "#08142a", "ink": "#e6f3f7", "picture": true, "photo": "Photo: Francesco Russo, CC BY 3.0, colours changed" },
+  { "id": "sea", "name": "Deep sea", "scheme": "dark", "strip": "#04182a", "ink": "#e4f3fb", "picture": true },
+  { "id": "sunrise", "name": "Sunrise", "scheme": "light", "strip": "#ecd3da", "ink": "#3a2236", "picture": true }
+]

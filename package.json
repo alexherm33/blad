@@ -1,0 +1,121 @@
+{
+  "name": "blad",
+  "productName": "Blad",
+  "version": "1.4.0",
+  "description": "A quiet PDF reader: read, mark up, fill in, sign and rearrange PDFs. No ads, no account, no tracking.",
+  "main": "src/main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test --test-concurrency=7 test/*.test.mjs test/e2e/*.test.mjs",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "@cantoo/pdf-lib": "2.11.1",
+    "@tesseract.js-data/deu": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/fra": "1.0.0",
+    "@tesseract.js-data/nld": "1.0.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "pdfjs-dist": "6.5.438",
+    "playwright-core": "1.66.1",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0"
+  },
+  "author": "Blad",
+  "license": "UNLICENSED",
+  "build": {
+    "appId": "be.blad.reader",
+    "productName": "Blad",
+    "copyright": "",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      {
+        "from": "node_modules/pdfjs-dist",
+        "to": "node_modules/pdfjs-dist",
+        "filter": [
+          "LICENSE",
+          "build/pdf.mjs",
+          "build/pdf.worker.mjs",
+          "build/pdf.sandbox.mjs",
+          "web/pdf_viewer.mjs",
+          "web/pdf_viewer.css",
+          "web/images/**",
+          "cmaps/**",
+          "standard_fonts/**",
+          "iccs/**",
+          "wasm/**"
+        ]
+      },
+      {
+        "from": "node_modules/@cantoo/pdf-lib",
+        "to": "node_modules/@cantoo/pdf-lib",
+        "filter": [
+          "LICENSE*",
+          "dist/pdf-lib.esm.min.js"
+        ]
+      },
+      {
+        "from": "node_modules/tesseract.js",
+        "to": "node_modules/tesseract.js",
+        "filter": [
+          "LICENSE*",
+          "dist/tesseract.esm.min.js",
+          "dist/worker.min.js",
+          "dist/*.LICENSE.txt"
+        ]
+      },
+      {
+        "from": "node_modules/tesseract.js-core",
+        "to": "node_modules/tesseract.js-core",
+        "filter": [
+          "LICENSE",
+          "tesseract-core*-lstm.wasm.js"
+        ]
+      },
+      {
+        "from": "node_modules/@tesseract.js-data",
+        "to": "node_modules/@tesseract.js-data",
+        "filter": [
+          "nld/4.0.0_best_int/*",
+          "eng/4.0.0_best_int/*",
+          "fra/4.0.0_best_int/*",
+          "deu/4.0.0_best_int/*"
+        ]
+      }
+    ],
+    "electronLanguages": [
+      "en-US",
+      "nl"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "onlyLoadAppFromAsar": true
+    },
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "PDF document",
+        "description": "PDF document",
+        "role": "Editor"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Blad-Setup-${version}.${ext}",
+      "shortcutName": "Blad"
+    }
+  }
+}

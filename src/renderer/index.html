@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Blad</title>
+  <script src="theme-start.js"></script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="shell.css">
+  <script type="module" src="shell.js"></script>
+</head>
+<body>
+  <div class="scene" aria-hidden="true"><i></i><i></i></div>
+
+  <header class="titlebar">
+    <button id="home-button" class="home-tab" type="button" aria-label="Home" title="Home" data-icon="home"></button>
+    <div id="tabs" class="tabs" role="tablist" aria-label="Open documents"></div>
+    <button id="new-tab" class="new-tab" type="button" aria-label="Open a PDF" title="Open a PDF (Ctrl+O)" data-icon="plus"></button>
+    <div class="drag"></div>
+  </header>
+
+  <main id="home" class="home">
+    <section class="counter" aria-label="Start">
+      <h1>Blad</h1>
+      <p>Read, mark up, fill in and sign PDFs. Everything stays on this computer.</p>
+      <button id="open" class="button primary" type="button" data-icon="file">Open a PDF</button>
+      <button id="combine" class="button" type="button" data-icon="combine">Combine files into one PDF</button>
+      <div class="counter-foot">
+        <span id="theme-label">Theme</span>
+        <button id="theme" class="button theme-button" type="button" aria-labelledby="theme-label theme" aria-haspopup="dialog"></button>
+        <button id="default-app" class="link" type="button">Always open PDFs with Blad</button>
+      </div>
+    </section>
+    <section class="ledger" aria-labelledby="ledger-title">
+      <div class="ledger-head">
+        <h2 id="ledger-title">Recently opened</h2>
+        <button id="clear-recents" class="link" type="button">Clear list</button>
+      </div>
+      <table id="recents">
+        <thead><tr><th scope="col">Document</th><th scope="col">You were on</th><th scope="col">Opened</th><th><span class="sr">Remove</span></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="no-recents" class="empty" hidden>Nothing here yet. Open a PDF, or drop one anywhere in this window.</p>
+    </section>
+  </main>
+
+  <div id="frames" class="frames"></div>
+  <div id="drop-hint" class="drop-hint" hidden><span>Drop to open</span></div>
+  <div id="print-area" tabindex="-1"></div>
+</body>
+</html>

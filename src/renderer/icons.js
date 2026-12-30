@@ -1,0 +1,60 @@
+// One hand-drawn set on a 20px grid, so the toolbar reads as one tool.
+const PATHS = {
+  home: 'M3.5 9 10 3.5 16.5 9v7.5h-4.5v-5h-4v5H3.5z',
+  plus: 'M10 4v12M4 10h12',
+  close: 'm5.5 5.5 9 9m0-9-9 9',
+  rail: 'M3 3.5h14v13H3zM8 3.5v13M4.8 6.5h1.4M4.8 9.5h1.4M4.8 12.5h1.4',
+  save: 'M3.5 3.5h10l3 3v10h-13zM6.5 3.5V8h6V3.5M6 16.5V12h8v4.5',
+  print: 'M6 7V3h8v4M6 14H3.5V7h13v7H14M6 11.5h8V17H6z',
+  up: 'm5 12 5-5 5 5',
+  down: 'm5 8 5 5 5-5',
+  minus: 'M4.5 10h11',
+  select: 'M5.5 3.5 15 10l-4.4 1L8.700 15.500z',
+  highlight: 'm6.500 11 6.500-7.500 3.500 3L10 14l-3.700.6zM3 17h9',
+  draw: 'M3.500 14.500c2-6 4.500-9.500 6-8.500s-3 7.500-1 8 3-5 4.500-4.500-.5 4 1 4.300 2-.8 2.500-1.300',
+  text: 'M4.500 6V4h11v2M10 4v12M7.500 16h5',
+  underline: 'M6 3.500v5.500a4 4 0 0 0 8 0V3.500M4.500 16.500h11',
+  strike: 'M14 6c-.6-1.600-2-2.500-4-2.500-2.300 0-4 1.200-4 3 0 1.500 1 2.500 3 3M3 10h14M13.500 12c.3.5.5 1 .5 1.500 0 1.800-1.700 3-4 3-2.200 0-3.800-1-4.300-2.700',
+  line: 'M4 16 16 4',
+  arrow: 'M4 16 16 4M8.500 4H16v7.500',
+  box: 'M3.500 5h13v10h-13z',
+  stamp: 'M8.200 9.500c0-2-1.200-2.600-1.200-4a3 3 0 0 1 6 0c0 1.400-1.200 2-1.200 4M4 13.500c0-2.500 1.500-4 4-4h4c2.500 0 4 1.500 4 4zM4 16.500h12',
+  image: 'M3 4h14v12H3zM3.500 14l4-4.500 3.500 4 2-2 3.500 3M12.800 7.500h.01',
+  sign: 'M3 16.500h14M4 13c3-1 6-9.500 8-9.500s-2.500 8-4 9 .8-3 3-3 .3 3 2 3 2.200-.8 3-1.500',
+  find: 'M8.500 3.500a5 5 0 1 1 0 10 5 5 0 0 1 0-10M12.200 12.200 16.500 16.500',
+  view: 'M2.500 10c2-3.700 4.500-5.500 7.500-5.500s5.500 1.800 7.500 5.500c-2 3.700-4.500 5.500-7.500 5.500S4.500 13.700 2.500 10M10 7.500a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5',
+  more: 'M4.500 10h.01M10 10h.01M15.500 10h.01',
+  rotateRight: 'M15.500 6.500A6.500 6.500 0 1 0 16.500 10M15.800 3v3.800H12',
+  rotateLeft: 'M4.500 6.500A6.500 6.500 0 1 1 3.500 10M4.200 3v3.800H8',
+  trash: 'M4 5.500h12M8 5.500v-2h4v2M5.500 5.500l.7 11h7.600l.7-11M8.500 8.500v5M11.500 8.500v5',
+  extract: 'M11 3.500H4.500v13h11V12M10 10l6.500-6.500M12.500 3.500h4v4',
+  pages: 'M6.500 3.500h10v10h-10zM13.500 13.500v3h-10v-10h3',
+  bookmark: 'M5.500 3.500h9v13L10 13l-4.500 3.500z',
+  note: 'M3.500 4h13v9.500H10L6.500 17v-3.500h-3z',
+  combine: 'M4 3.500h7v5M4 3.500v9h4.500M8.500 8.500h7.500v8H8.500z',
+  file: 'M5 3h7l3.500 3.500V17H5zM12 3v3.500h3.500',
+};
+const DOTS = new Set(['more']);
+
+export function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 20 20');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', PATHS[name]);
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', DOTS.has(name) ? '2.6' : '1.5');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path);
+  return svg;
+}
+
+export function fillIcons(root = document) {
+  for (const element of root.querySelectorAll('[data-icon]')) {
+    element.prepend(icon(element.dataset.icon));
+    element.removeAttribute('data-icon');
+  }
+}
