@@ -4,7 +4,7 @@ A PDF reader for Windows without ads, accounts or tracking. Blad itself makes no
 
 ## Install
 
-Run `dist\Blad-Setup-1.4.0.exe`. The installer is too large to keep on GitHub; `npm install` and then `npm run dist` build it. It installs for your Windows account only, so no administrator password is needed. To update an older version, close Blad and run the new installer; your settings, recent files and signatures stay.
+Download `Blad-Setup-1.4.0.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. To update an older version, close Blad and run the new installer; your settings, recent files and signatures stay.
 
 The installer is not signed with a paid certificate, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
