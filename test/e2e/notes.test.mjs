@@ -100,3 +100,21 @@ test('a page change while a note is open does no harm', async () => {
   await frame.waitForTimeout(100);
   assert.deepEqual(t.problems, []);
 });
+
+test('a text box is in the list at once, not only after opening the file again', async () => {
+  const listed = (text, there = true) => until(frame, `“${text}” ${there ? 'in' : 'out of'} the list`, ([words, wanted]) => document.querySelector('#notes-list').innerText.includes(words) === wanted, [text, there]);
+  await frame.click('[data-panel=notes]');
+  await frame.evaluate(() => viewer.tools.use('text'));
+  await until(frame, 'the text tool', () => viewer.tools.current === 'text' && document.querySelector('.page[data-page-number="1"] .annotationEditorLayer.freetextEditing'));
+  const { x, y, width, height } = await frame.locator('.page[data-page-number="1"]').boundingBox();
+  await t.page.mouse.click(x + width * 0.6, y + Math.min(height, 700) * 0.8);
+  await until(frame, 'the box', () => document.activeElement.isContentEditable);
+  await t.page.keyboard.type('Exam on Friday');
+  await t.page.keyboard.press('Escape');
+  await listed('Exam on Friday');
+  await t.page.keyboard.press('Control+z');
+  await listed('Exam on Friday', false);
+  await t.page.keyboard.press('Control+y');
+  await listed('Exam on Friday');
+  assert.deepEqual(t.problems, []);
+});

@@ -1,6 +1,8 @@
 // Highlighting whole lines, underlining and striking out. The last two are highlights reduced
 // to a thin line, so notes, colours, undo and later changes work the same as for any highlight.
 
+import { EXTRAS } from './selecting.js';
+
 /** Where the line runs and how thick it is, as parts of the height of the text. */
 const LINES = { underline: { at: 0.9, thick: 0.07 }, strike: { at: 0.56, thick: 0.07 } };
 /** PDF.js draws highlights this much larger on every side, as a part of the page. */
@@ -8,17 +10,60 @@ const MARGIN = 0.001;
 const THIN = 4;
 const REACH = 6;
 
-/** Which way the text runs on the unturned page: 0, 90, 180 or 270 degrees clockwise. */
-function directionOf(selection) {
-  const node = selection.anchorNode;
-  const span = (node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement)?.closest('.textLayer span');
-  const angle = parseFloat(span?.style.getPropertyValue('--rotate')) || 0;
+/** Which way a piece of text runs on the unturned page: 0, 90, 180 or 270 degrees clockwise. */
+function directionOf(node) {
+  const angle = parseFloat(node.parentElement.closest('.textLayer span')?.style.getPropertyValue('--rotate')) || 0;
   return ((Math.round(angle / 90) % 4) + 4) % 4;
 }
 
+/** From the window to fractions of the unturned page. */
+function placeOn(textLayer) {
+  const { left, top, width, height } = textLayer.getBoundingClientRect();
+  const turn = textLayer.dataset.mainRotation;
+  return (rect) => {
+    const [x, y, w, h] = [(rect.x - left) / width, (rect.y - top) / height, rect.width / width, rect.height / height];
+    if (turn === '90') return { x: y, y: 1 - x - w, width: h, height: w };
+    if (turn === '180') return { x: 1 - x - w, y: 1 - y - h, width: w, height: h };
+    if (turn === '270') return { x: 1 - y - h, y: x, width: h, height: w };
+    return { x, y, width: w, height: h };
+  };
+}
+
+/**
+ * What is selected, page by page: [{ textLayer, text, from, to, boxes }]. A mark belongs to one page,
+ * and PDF.js makes none at all of a selection that goes on on the next.
+ */
+export function selectedParts(container, style) {
+  const selection = document.getSelection();
+  if (!selection.rangeCount || selection.isCollapsed) return [];
+  const range = selection.getRangeAt(0);
+  const parts = [];
+  for (const textLayer of container.querySelectorAll('.page .textLayer:not([hidden])')) {
+    if (!range.intersectsNode(textLayer)) continue;
+    const place = placeOn(textLayer);
+    const pieces = [];
+    const walker = document.createTreeWalker(textLayer, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!range.intersectsNode(node) || node.parentElement.closest(EXTRAS)) continue;
+      const from = node === range.startContainer ? range.startOffset : 0;
+      const to = node === range.endContainer ? range.endOffset : node.length;
+      if (from >= to) continue;
+      const piece = document.createRange();
+      piece.setStart(node, from);
+      piece.setEnd(node, to);
+      pieces.push({ node, from, to, text: node.data.slice(from, to), boxes: [...piece.getClientRects()].filter(({ width, height }) => width && height).map(place) });
+    }
+    const boxes = pieces.flatMap((piece) => piece.boxes);
+    if (!boxes.length || !pieces.some(({ text }) => text.trim())) continue;
+    const [first, last] = [pieces[0], pieces.at(-1)];
+    parts.push({ textLayer, text: pieces.map(({ text }) => text).join(''), from: [first.node, first.from], to: [last.node, last.to], boxes: linesFrom(boxes, textLayer, style, directionOf(first.node)) });
+  }
+  return parts;
+}
+
 /** Join the boxes around selected words (fractions of the page) into one for each line, or into a thin line. */
-export function linesFrom(boxes, textLayer, style) {
-  const direction = directionOf(document.getSelection());
+function linesFrom(boxes, textLayer, style, direction) {
   const sideways = direction % 2 === 1;
   const [along, across, length, height] = sideways ? ['y', 'x', 'height', 'width'] : ['x', 'y', 'width', 'height'];
   // Fractions of the width and of the height are different lengths.

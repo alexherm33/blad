@@ -3,7 +3,32 @@
 import { openPdf, pdfjs } from './pdf.js';
 
 let pdfLib;
-const loadPdfLib = () => (pdfLib ??= import('/pdf-lib/dist/pdf-lib.esm.min.js'));
+const loadPdfLib = () => (pdfLib ??= import('/pdf-lib/dist/pdf-lib.esm.min.js').then(mendDecryption));
+
+/**
+ * Two repairs to how pdf-lib reads a protected file.
+ * It decrypts a string into plain bytes, but reads and writes it as if it still had its escapes. A bracket
+ * or backslash among them then garbles the text, or everything written after it. Hex keeps the bytes as they are.
+ * Only the parser knows which strings were decrypted, so this can't be repaired once the document is loaded.
+ */
+function mendDecryption(lib) {
+  const { prototype } = lib.PDFObjectParser;
+  const { parseString, parseDictOrStream } = prototype;
+  prototype.parseString = function (ref) {
+    const string = parseString.call(this, ref);
+    if (!this.cryptoFactory || !ref) return string;
+    return lib.PDFHexString.fromBytes(Uint8Array.from(string.asString(), (byte) => byte.charCodeAt(0)));
+  };
+  // The table of where everything is is never encrypted. Decrypting it loses the title and author.
+  prototype.parseDictOrStream = function (ref) {
+    const start = this.bytes.offset();
+    const object = parseDictOrStream.call(this, ref);
+    if (!this.cryptoFactory || !ref || !(object instanceof lib.PDFRawStream) || object.dict.lookup(lib.PDFName.of('Type')) !== lib.PDFName.of('XRef')) return object;
+    this.bytes.moveTo(start);
+    return parseDictOrStream.call(this);
+  };
+  return lib;
+}
 
 export async function blankPdf(width = 595.28, height = 841.89) {
   const { PDFDocument } = await loadPdfLib();
@@ -18,8 +43,32 @@ async function rewrite(bytes, protection, change) {
   const doc = await lib.PDFDocument.load(bytes, { updateMetadata: false, ...(protection && { password: protection.password ?? '' }) });
   await change(doc, lib);
   // pdf-lib can only write a protected document by encrypting it anew.
-  if (protection) doc.encrypt(encryption(protection));
+  if (protection) {
+    tuckAway(doc.context, lib);
+    doc.encrypt(encryption(protection));
+  }
   return doc.save({ updateFieldAppearances: false });
+}
+
+/**
+ * pdf-lib only encrypts streams and object streams. Strings in the dictionaries it writes outside those would be
+ * read back as garbage, so whatever holds them becomes an object of its own, which goes into an object stream.
+ */
+function tuckAway(context, { PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFStream, PDFCatalog, PDFPageTree, PDFPageLeaf }) {
+  const type = (dict) => dict.get(PDFName.of('Type'));
+  // A signature covers its own bytes, so it stays as it is.
+  const holds = (value) =>
+    value instanceof PDFString ||
+    value instanceof PDFHexString ||
+    (value instanceof PDFArray && value.asArray().some(holds)) ||
+    (value instanceof PDFDict && type(value) !== PDFName.of('Sig') && value.values().some(holds));
+  for (const [ref, object] of context.enumerateIndirectObjects()) {
+    const loose = object instanceof PDFStream || object instanceof PDFCatalog || object instanceof PDFPageTree || object instanceof PDFPageLeaf || ref.generationNumber;
+    const dict = object instanceof PDFStream ? object.dict : object;
+    // The table of where everything is stays unencrypted.
+    if (!loose || !(dict instanceof PDFDict) || type(dict) === PDFName.of('XRef')) continue;
+    for (const [key, value] of dict.entries()) if (holds(value)) dict.set(key, context.register(value));
+  }
 }
 
 /** Turn pages by `angle` degrees clockwise. `pages` holds zero-based indices. */
@@ -129,13 +178,116 @@ export async function toSources(files, askPassword) {
   return { sources, skipped };
 }
 
+/**
+ * PDF.js counts fields with the same name as one, so two copies of a form would share their answers.
+ * Gives the fields of added sources a new name where `takenRootNames` or an earlier source has theirs.
+ */
+export async function separateForms(sources, takenRootNames) {
+  const lib = await loadPdfLib();
+  const taken = new Set(takenRootNames);
+  const separate = [];
+  for (const source of sources) {
+    try {
+      separate.push(source.document ? await renameTaken(lib, source, taken) : source);
+    } catch (error) {
+      console.warn('The fields of an added file keep their names:', error.message);
+      separate.push(source);
+    }
+  }
+  return separate;
+}
+
+/** The source with its colliding root fields renamed, scripts included. Adds its names to `taken`. */
+async function renameTaken(lib, source, taken) {
+  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFRawStream, decodePDFRawStream } = lib;
+  const doc = await PDFDocument.load(source.document, { updateMetadata: false, password: source.password ?? '' });
+  const get = (dict, key) => dict?.lookup(PDFName.of(key));
+  const dicts = (array) => (array instanceof PDFArray ? array.asArray().map((entry) => doc.context.lookup(entry)).filter((entry) => entry instanceof PDFDict) : []);
+  const isText = (value) => value instanceof PDFString || value instanceof PDFHexString;
+
+  const roots = dicts(get(get(doc.catalog, 'AcroForm'), 'Fields'))
+    .map((field) => ({ field, title: get(field, 'T') }))
+    .filter(({ title }) => isText(title))
+    .map(({ field, title }) => ({ field, name: title.decodeText() }));
+  const own = new Set(roots.map(({ name }) => name));
+  const names = new Map();
+  for (const name of own) {
+    if (!taken.has(name)) continue;
+    let number = 2;
+    while (taken.has(`${name} (${number})`) || own.has(`${name} (${number})`)) number++;
+    names.set(name, `${name} (${number})`);
+  }
+  for (const name of own) taken.add(names.get(name) ?? name);
+  if (!names.size) return source;
+
+  for (const { field, name } of roots) if (names.has(name)) field.set(PDFName.of('T'), PDFHexString.fromText(names.get(name)));
+
+  const quoted = new RegExp(`(["'\x60])(${[...names.keys()].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=\\1|\\.)`, 'g');
+  const renamed = (name) => {
+    const [root] = name.split('.');
+    return names.has(root) ? names.get(root) + name.slice(root.length) : name;
+  };
+  // AFSimple_Calculate also takes its fields as one string: "price, count".
+  const listed = /(AFSimple_Calculate\s*\(\s*["']\w+["']\s*,\s*(?:new\s+Array\s*\(\s*|\[\s*)?)(["'])(.*?)\2/g;
+  const rename = (script) =>
+    script
+      .replace(quoted, (_, quote, name) => quote + names.get(name))
+      .replace(listed, (_, call, quote, list) => call + quote + list.split(/(\s*,\s*)/).map(renamed).join('') + quote);
+
+  const seen = new Set();
+  const once = (dict) => dict instanceof PDFDict && !seen.has(dict) && Boolean(seen.add(dict));
+  const action = (dict) => {
+    if (!once(dict)) return;
+    const js = get(dict, 'JS');
+    const held = js instanceof PDFRawStream ? PDFHexString.fromBytes(decodePDFRawStream(js).decode()) : js;
+    if (isText(held)) {
+      const script = held.decodeText();
+      const changed = rename(script);
+      if (changed !== script) dict.set(PDFName.of('JS'), PDFHexString.fromText(changed));
+    }
+    const next = get(dict, 'Next');
+    for (const then of next instanceof PDFArray ? dicts(next) : [next]) action(then);
+  };
+  const triggers = (dict) => {
+    const all = get(dict, 'AA');
+    if (all instanceof PDFDict) for (const key of all.keys()) action(all.lookup(key));
+  };
+  const visited = new Set();
+  const field = (dict) => {
+    if (visited.has(dict)) return;
+    visited.add(dict);
+    action(get(dict, 'A'));
+    triggers(dict);
+    dicts(get(dict, 'Kids')).forEach(field);
+  };
+  dicts(get(get(doc.catalog, 'AcroForm'), 'Fields')).forEach(field);
+  for (const page of doc.getPages()) {
+    triggers(page.node);
+    dicts(get(page.node, 'Annots')).forEach(field);
+  }
+
+  // Scripts of the document itself, kept in a tree of names.
+  const tree = (node) => {
+    if (!once(node)) return;
+    dicts(get(node, 'Names')).forEach(action);
+    dicts(get(node, 'Kids')).forEach(tree);
+  };
+  tree(get(get(doc.catalog, 'Names'), 'JavaScript'));
+  action(get(doc.catalog, 'OpenAction'));
+  triggers(doc.catalog);
+
+  // Written without encryption, so it needs no password any more.
+  return { ...source, document: await doc.save({ updateFieldAppearances: false }), password: null };
+}
+
 export async function mergeFiles(files, askPassword) {
   const { sources, skipped } = await toSources(files, askPassword);
   if (!sources.length) throw new Error('None of these files could be read.');
+  const separate = await separateForms(sources, []);
   const task = openPdf(await blankPdf());
   try {
     const doc = await task.promise;
-    const data = await doc.extractPages(sources);
+    const data = await doc.extractPages(separate);
     if (!data) throw new Error('One of these files is damaged in a way that can’t be repaired.');
     return { data, skipped };
   } finally {

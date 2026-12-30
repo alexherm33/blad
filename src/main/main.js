@@ -105,6 +105,8 @@ async function start() {
     signatures: null,
     stamps: [],
     scanLanguages: null,
+    colourNames: {},
+    summaryOrder: 'page',
     timer: null,
   }).load();
   timer = new FocusTimer(settings.data.timer, showTimer);
@@ -186,7 +188,8 @@ function createWindow() {
   });
   win.removeMenu();
   if (maximized) win.maximize();
-  win.once('ready-to-show', () => win.show());
+  // During the tests somebody may be typing in another program. Those keys must not end up here.
+  win.once('ready-to-show', () => (process.env.BLAD_USER_DATA ? win.showInactive() : win.show()));
 
   const { webContents } = win;
   webContents.setWindowOpenHandler(({ url }) => {
@@ -328,7 +331,11 @@ handle('files:save', async ({ path: file, data, mtimeMs, force }) => {
   }
 });
 
-handle('files:save-as', async ({ name, dir, data, kind = 'pdf' }) => {
+/**
+ * `source` is the document that something new was made from. That one is never replaced by it.
+ * `taken` are the documents in other tabs, where someone may be at work.
+ */
+handle('files:save-as', async ({ name, dir, data, kind = 'pdf', source, taken = [] }) => {
   const folder = dir || app.getPath('documents');
   const result = await dialog.showSaveDialog(win, {
     defaultPath: path.join(folder, path.basename(name)),
@@ -336,7 +343,13 @@ handle('files:save-as', async ({ name, dir, data, kind = 'pdf' }) => {
   });
   if (result.canceled || !result.filePath) return { ok: false, canceled: true };
   let file = result.filePath;
-  if (kind === 'pdf' && !/\.pdf$/i.test(file)) file += '.pdf';
+  if (kind === 'pdf' && !/\.pdf$/i.test(file)) {
+    file += '.pdf';
+    // Windows asked about the name without it, so nobody agreed to replacing this one.
+    if (await fs.stat(file).catch(() => null)) return { ok: false, message: `There already is a ${path.basename(file)} in this folder. Choose another name, or pick that file in the list to replace it.` };
+  }
+  if (source && samePath(path.resolve(file), path.resolve(source))) return { ok: false, message: `This would replace ${path.basename(source)} itself. Choose another name.` };
+  if (taken.some((other) => samePath(path.resolve(file), path.resolve(other)))) return { ok: false, message: `${path.basename(file)} is open in another tab. Close it there first, or choose another name.` };
   try {
     const mtimeMs = await writeAtomic(file, data);
     if (kind === 'pdf') {
@@ -393,7 +406,7 @@ handle('recovery:read', async (id) => {
   return copy;
 });
 
-const PUBLIC_SETTINGS = ['theme', 'movingBackground', 'darkPages', 'rail', 'railWidth', 'defaultZoom', 'stamps', 'scanLanguages'];
+const PUBLIC_SETTINGS = ['theme', 'movingBackground', 'darkPages', 'rail', 'railWidth', 'defaultZoom', 'stamps', 'scanLanguages', 'colourNames', 'summaryOrder'];
 handle('settings:get', () => Object.fromEntries(PUBLIC_SETTINGS.map((key) => [key, settings.data[key]])));
 handle('settings:set', (changes) => {
   for (const key of PUBLIC_SETTINGS) if (key in changes) settings.data[key] = changes[key];
@@ -458,6 +471,19 @@ handle('window:print', ({ landscape = false, name = 'Document' } = {}) =>
       win?.setTitle('Blad');
       resolve({ ok, reason });
     });
+  }),
+);
+/** What the window has put in its print area, as a PDF with page numbers. */
+handle('window:pdf', () =>
+  win.webContents.printToPDF({
+    pageSize: ['US', 'CA'].includes(app.getLocaleCountryCode()) ? 'Letter' : 'A4',
+    printBackground: true,
+    margins: { top: 0.75, bottom: 0.85, left: 0.8, right: 0.8 }, // Inches.
+    displayHeaderFooter: true,
+    headerTemplate: '<span></span>',
+    footerTemplate: '<div style="width: 100%; padding-right: 0.8in; text-align: right; font: 9px Bahnschrift, sans-serif; color: #4c5d54"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+    generateTaggedPDF: true,
+    generateDocumentOutline: true,
   }),
 );
 handle('window:fullscreen', (on) => win.setFullScreen(Boolean(on)));

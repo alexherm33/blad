@@ -14,10 +14,14 @@ export class NoteManager {
   #popupEditor = null;
   #pinned = false;
 
-  /** `onChange` when the list of notes may differ, `onWrite` when the user wrote or deleted one. */
-  constructor({ onChange, onWrite }) {
+  /**
+   * `onChange` when the list of notes may differ, `onWrite` when the user wrote or deleted one,
+   * `onTyping` and `onCancel` while one is written, `onSave` for Ctrl+S.
+   */
+  constructor({ onChange, onWrite, onTyping, onCancel, onSave }) {
     this.onChange = onChange;
     this.onWrite = onWrite;
+    this.onCancel = onCancel;
     this.#input = el('textarea', { class: 'field', rows: 4, 'aria-label': 'Note', placeholder: 'Write a note' });
     this.#remove = el('button', { type: 'button', class: 'button danger', onclick: () => this.#finish(null) }, 'Delete note');
     this.#dialog = el(
@@ -28,14 +32,20 @@ export class NoteManager {
         'div',
         { class: 'actions' },
         this.#remove,
-        el('button', { type: 'button', class: 'button', onclick: () => this.#dialog.close() }, 'Cancel'),
+        el('button', { type: 'button', class: 'button', onclick: () => this.#cancel() }, 'Cancel'),
         el('button', { type: 'button', class: 'button primary', onclick: () => this.#finish(this.#input.value.trim()) }, 'Save note'),
       ),
     );
     this.#dialog.addEventListener('keydown', (event) => {
       event.stopPropagation();
       if (event.key === 'Enter' && event.ctrlKey) this.#finish(this.#input.value.trim());
+      if (event.key.toLowerCase() !== 's' || !event.ctrlKey || event.altKey) return;
+      event.preventDefault();
+      this.finish();
+      onSave();
     });
+    this.#input.addEventListener('input', onTyping);
+    this.#dialog.addEventListener('cancel', () => onCancel());
     this.#dialog.addEventListener('close', () => {
       this.#uiManager?.addEditListeners();
       this.#uiManager = this.#editor = null;
@@ -43,13 +53,32 @@ export class NoteManager {
     document.body.append(this.#dialog);
   }
 
-  #finish(text) {
+  #cancel() {
+    this.#dialog.close();
+    this.onCancel();
+  }
+
+  /** Save the note that is being written, if there is one. Only a button deletes a note. */
+  finish() {
+    if (!this.#dialog.open) return;
+    const text = this.#input.value.trim();
+    if (text) this.#finish(text, false);
+    else this.#cancel();
+  }
+
+  /** The note that is being written: { editor, text }. */
+  get writing() {
+    const text = this.#dialog.open && this.#editor && this.#input.value.trim();
+    return text && text !== textOf(this.#editor) ? { editor: this.#editor, text } : null;
+  }
+
+  #finish(text, goBack = true) {
     const editor = this.#editor;
     const had = editor && textOf(editor);
     this.#dialog.close();
     if (!editor || (text ?? '') === (had ?? '')) return;
     editor.comment = text || null;
-    editor.focusCommentButton();
+    if (goBack) editor.focusCommentButton();
     this.destroyPopup();
     this.onChange();
     this.onWrite();
@@ -144,7 +173,9 @@ export class NoteManager {
     const { width, height } = this.#popup.getBoundingClientRect();
     if (!anchor) return;
     this.#popup.style.left = `${Math.max(8, Math.min(anchor.left, innerWidth - width - 8))}px`;
-    const below = anchor.bottom + 6;
+    // The buttons of a selected mark hang below it as well. They have no height while they are hidden.
+    const buttons = editor.div?.querySelector('.editToolbar')?.getBoundingClientRect();
+    const below = Math.max(anchor.bottom, buttons?.height ? buttons.bottom : 0) + 6;
     this.#popup.style.top = `${below + height > innerHeight - 8 ? Math.max(8, anchor.top - height - 6) : below}px`;
   }
 }
@@ -153,6 +184,9 @@ const textOf = (editor) => {
   const { comment } = editor;
   return (typeof comment === 'object' ? comment?.text : comment) ?? '';
 };
+
+/** In a file, the words of a text box are its note, unless it was given one. So they are before that as well. */
+const wordsIn = (editor) => (editor?.editorType === 'freetext' && editor.serialize()?.value) || '';
 
 const KINDS = {
   Text: 'Note',
@@ -171,34 +205,63 @@ const KINDS = {
   Caret: 'Insertion',
 };
 
-/** Every written note in the document: those in the file plus the ones just added. */
-export async function collectNotes(doc, signal) {
+/**
+ * The marks in the document, page by page: those in the file, as they are now, and the ones just added.
+ * Yields { page, marks: [{ page, rect, subtype, kind, note, author, date, colour, quads, ink, thickness, added }] }.
+ */
+export async function* marksOf(doc, signal) {
   const pending = new Map();
-  const added = [];
+  const added = new Map();
   for (const [key, value] of doc.annotationStorage) {
     if (typeof value?.getData !== 'function') continue;
     pending.set(value.annotationElementId ?? key, value);
-    if (!value.annotationElementId && value.hasComment) added.push(value.getData());
+    if (value.annotationElementId || value.deleted) continue;
+    const mark = newMark(value);
+    if (!added.has(mark.page)) added.set(mark.page, []);
+    added.get(mark.page).push(mark);
   }
-  const notes = added.map((data) => ({ page: data.pageIndex + 1, rect: data.rect, text: data.contentsObj.str, kind: 'Your note', author: '', date: data.modificationDate }));
   for (let number = 1; number <= doc.numPages; number++) {
-    signal.throwIfAborted();
+    signal?.throwIfAborted();
     const page = await doc.getPage(number);
+    const marks = added.get(number) ?? [];
     for (const annotation of await page.getAnnotations()) {
       if (!KINDS[annotation.subtype]) continue;
       const edited = pending.get(annotation.id);
       if (edited?.deleted) continue;
-      const text = edited?.hasEditedComment ? (edited.hasDeletedComment ? '' : textOf(edited)) : annotation.contentsObj?.str;
-      if (!text?.trim()) continue;
-      notes.push({
+      marks.push({
         page: number,
         rect: annotation.rect,
-        text,
+        subtype: annotation.it === 'InkHighlight' ? 'Highlight' : annotation.subtype,
         kind: KINDS[annotation.subtype],
+        note: (edited?.hasEditedComment ? (edited.hasDeletedComment ? '' : textOf(edited)) : wordsIn(edited) || annotation.contentsObj?.str) ?? '',
         author: annotation.titleObj?.str ?? '',
         date: annotation.modificationDate,
+        // PDF.js only hands out what is different from the file.
+        colour: (edited?.editorType === 'highlight' && edited.serialize()?.color) || annotation.color,
+        quads: annotation.quadPoints,
+        ink: annotation.inkLists,
+        thickness: annotation.borderStyle?.rawWidth ?? annotation.borderStyle?.width,
+        added: false,
       });
     }
+    yield { page: number, marks };
+  }
+}
+
+function newMark(editor) {
+  // PDF.js can only describe a mark that has a note.
+  const { contentsObj, modificationDate } = editor.hasComment ? editor.getData() : {};
+  const mark = { page: editor.pageIndex + 1, rect: editor.getPDFRect(), subtype: null, kind: contentsObj?.str ? 'Your note' : 'Text', note: contentsObj?.str || wordsIn(editor), author: '', date: modificationDate, added: true };
+  if (editor.editorType !== 'highlight') return mark;
+  const { quadPoints, outlines, color, thickness } = editor.serialize() ?? {};
+  return { ...mark, subtype: 'Highlight', colour: color, quads: quadPoints, ink: outlines?.points, thickness };
+}
+
+/** Every written note in the document: those in the file plus the ones just added. */
+export async function collectNotes(doc, signal) {
+  const notes = [];
+  for await (const { marks } of marksOf(doc, signal)) {
+    for (const { page, rect, note, kind, author, date } of marks) if (note.trim()) notes.push({ page, rect, text: note, kind, author, date });
   }
   return notes.sort((a, b) => a.page - b.page || b.rect[3] - a.rect[3]);
 }

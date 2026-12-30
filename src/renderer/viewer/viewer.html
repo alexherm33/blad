@@ -7,6 +7,7 @@
   <script src="../theme-start.js"></script>
   <link rel="stylesheet" href="../tokens.css">
   <link rel="stylesheet" href="../themes.css">
+  <link rel="stylesheet" href="../summary.css">
   <link rel="stylesheet" href="viewer.css">
   <script type="module" src="viewer.js"></script>
 </head>
@@ -76,7 +77,13 @@
         </div>
       </div>
       <div id="panel-outline" class="panel" hidden></div>
-      <div id="panel-notes" class="panel" hidden></div>
+      <div id="panel-notes" class="panel" hidden>
+        <div class="study-actions">
+          <button id="summary" type="button" class="button" data-icon="summary">Study summary</button>
+          <button id="quiz-start" type="button" class="button" data-icon="cover">Test yourself</button>
+        </div>
+        <div id="notes-list"></div>
+      </div>
       <div id="rail-edge" class="rail-edge" role="separator" aria-orientation="vertical" aria-label="Rail width" tabindex="0"></div>
     </aside>
 
@@ -94,6 +101,7 @@
       </div>
       <div id="state" class="state" role="status">Opening…</div>
       <div id="job" class="job" role="status" hidden><span></span><button type="button" class="link">Stop</button></div>
+      <div id="quiz" class="quiz" role="region" aria-label="Test yourself" hidden></div>
       <div id="toast" class="toast" role="status" hidden></div>
     </main>
   </div>

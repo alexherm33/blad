@@ -9,27 +9,32 @@ const { blad } = window;
 const $ = (id) => document.getElementById(id);
 const tabs = [];
 let active = null;
+/** Counts the times the user went to a tab. Opening files doesn't take someone away from the tab they chose meanwhile. */
+let choices = 0;
 let settings = await blad.getSettings();
 
 fillIcons();
 
 /* ---------- tabs ---------- */
 
-function createTab(file) {
+/** The keys are for the document on screen, unless the window asks something. */
+const giveKeys = () => active?.api?.onShow();
+
+function createTab(file, { show = true, at = tabs.length } = {}) {
   const frame = el('iframe', { title: file.name });
   const name = el('button', { type: 'button', class: 'tab-name', role: 'tab' });
   const close = el('button', { type: 'button', class: 'tab-close' }, icon('close'));
   const tab = { file, frame, name, close, dirty: false, api: null, element: el('div', { class: 'tab', role: 'presentation' }, name, close) };
   name.addEventListener('click', () => {
-    activate(tab);
-    tab.api?.onShow(); // Also for the tab that was active already: the keys are for the document.
+    choose(tab);
+    giveKeys(); // Also for the tab that was active already.
   });
   close.addEventListener('click', () => closeTab(tab));
   tab.element.addEventListener('auxclick', (event) => event.button === 1 && closeTab(tab));
-  tabs.push(tab);
-  $('tabs').append(tab.element);
+  $('tabs').insertBefore(tab.element, tabs[at]?.element ?? null);
+  tabs.splice(at, 0, tab);
   label(tab);
-  activate(tab);
+  if (show) activate(tab);
   frame.src = 'viewer/viewer.html';
   $('frames').append(frame);
   return tab;
@@ -43,6 +48,11 @@ function label(tab) {
   tab.close.setAttribute('aria-label', `Close ${name}${tab.dirty ? ', unsaved changes' : ''}`);
   tab.frame.title = name;
   tab.element.classList.toggle('dirty', tab.dirty);
+}
+
+function choose(tab) {
+  choices++;
+  activate(tab);
 }
 
 function activate(tab) {
@@ -66,10 +76,29 @@ function activate(tab) {
   }
 }
 
-/** Returns false when the user decides to keep the document open. */
-async function settle(tab) {
+/** Ask something, and give the keys back to the document afterwards. */
+async function askHere(question) {
+  const answer = await ask(question);
+  giveKeys();
+  return answer;
+}
+
+/** Wait until the document has finished what it was doing. It may have a question that nobody has seen yet. */
+async function idle(tab) {
+  let done = false;
+  const waiting = Promise.resolve(tab.api?.idle()).then(() => (done = true));
+  while (!done) {
+    await Promise.race([waiting, new Promise((resolve) => setTimeout(resolve, 250))]);
+    if (!done && tab.api.isAsking()) activate(tab);
+  }
+}
+
+/** Resolves with false when the user decides to keep the document open, and with true when nothing had to be asked. Asks once, also when the window is closed meanwhile. */
+const settle = (tab) => (tab.settling ??= settleNow(tab).finally(() => (tab.settling = null)));
+
+async function settleNow(tab) {
   tab.api?.finishMark();
-  await tab.api?.idle();
+  await idle(tab);
   if (!tab.dirty) return true;
   activate(tab);
   const answer = await ask({
@@ -81,8 +110,14 @@ async function settle(tab) {
       { label: 'Save', value: 'save', kind: 'primary' },
     ],
   });
-  if (answer === 'save') return tab.api.save();
-  return answer === 'discard';
+  if (answer === 'save') {
+    if (!(await tab.api.save())) return false;
+    const rest = await settleNow(tab); // Something may have been added while it was being written.
+    return rest === true ? 'saved' : rest;
+  }
+  if (answer === 'discard') return 'discard';
+  giveKeys();
+  return false;
 }
 
 async function closeTab(tab) {
@@ -105,13 +140,16 @@ function dropTab(tab) {
   if (active === tab) {
     active = undefined; // Not null: that is the home screen, which has to be drawn again.
     activate(tabs[index] ?? tabs[index - 1] ?? null);
+  } else {
+    giveKeys(); // The button that was clicked is gone.
   }
 }
 
 function cycle(step) {
   if (!tabs.length) return;
   const index = tabs.indexOf(active);
-  activate(tabs[(index + step + tabs.length) % tabs.length]);
+  if (index < 0) choose(tabs.at(step < 0 ? -1 : 0)); // From the home screen.
+  else choose(tabs[(index + step + tabs.length) % tabs.length]);
 }
 
 /* ---------- opening ---------- */
@@ -120,28 +158,52 @@ function cycle(step) {
 const coming = new Set();
 
 async function openPaths(paths) {
+  const before = choices;
   for (const path of paths) {
     const key = path.toLowerCase();
-    const open = tabs.find((tab) => tab.file.path?.toLowerCase() === key);
-    if (open) activate(open);
-    if (open || coming.has(key)) continue;
+    const isIt = (tab) => tab.file.path?.toLowerCase() === key;
+    const open = tabs.find(isIt);
+    if (open && choices === before) activate(open);
+    if (coming.has(key)) continue;
     coming.add(key);
     let file;
     try {
       file = await blad.readFile(path);
-      if (file.ok) createTab(file);
+      const now = tabs.find(isIt);
+      if (file.ok && now) await refresh(now, file);
+      else if (file.ok) createTab(file, { show: choices === before });
     } finally {
       coming.delete(key);
     }
-    if (file.ok) continue;
+    if (file.ok || open) continue;
     const buttons = [{ label: 'OK', value: null, kind: 'primary' }];
     if (file.missing) buttons.unshift({ label: 'Remove from list', value: 'forget' });
-    const answer = await ask({ title: `Can’t open ${file.name ?? 'this file'}`, text: file.message, buttons });
+    const answer = await askHere({ title: `Can’t open ${file.name ?? 'this file'}`, text: file.message, buttons });
     if (answer === 'forget') {
       await blad.forgetRecent(path);
       drawRecents();
     }
   }
+}
+
+/** Someone opens a file that is open already. If another program wrote it since, show what is in it now. */
+async function refresh(tab, file) {
+  if (!tab.file.mtimeMs || Math.abs(file.mtimeMs - tab.file.mtimeMs) <= 1 || tab.closing) return;
+  tab.api?.finishMark();
+  await idle(tab);
+  if (Math.abs(file.mtimeMs - tab.file.mtimeMs) <= 1 || !tabs.includes(tab)) return; // It was Blad itself.
+  if (tab.dirty) {
+    await askHere({
+      title: `${tab.file.name} was changed by another program`,
+      text: 'You still see the version with your own unsaved changes. When you save it, you can choose to keep both.',
+      buttons: [{ label: 'OK', value: null, kind: 'primary' }],
+    });
+    return;
+  }
+  const at = tabs.indexOf(tab);
+  const show = active === tab;
+  createTab(file, { show, at: at + 1 });
+  dropTab(tab);
 }
 
 /** After a crash: offer back what was never saved. */
@@ -167,7 +229,7 @@ async function offerRecovery() {
       }
     } catch (error) {
       console.error(error);
-      await ask({ title: `Can’t restore ${name}`, text: error.message, buttons: [{ label: 'OK', value: null, kind: 'primary' }] });
+      await askHere({ title: `Can’t restore ${name}`, text: error.message, buttons: [{ label: 'OK', value: null, kind: 'primary' }] });
     }
   }
 }
@@ -188,7 +250,7 @@ const openPicker = async () => openPaths(await pickFiles({ title: 'Open a PDF', 
 function openDropped(files) {
   const paths = [...files].map((file) => blad.pathOf(file)).filter((path) => /\.pdf$/i.test(path));
   if (paths.length) openPaths(paths);
-  else ask({ title: 'That isn’t a PDF', text: 'Blad opens PDF files. To turn pictures into a PDF, use Combine files on the home screen.', buttons: [{ label: 'OK', value: null, kind: 'primary' }] });
+  else askHere({ title: 'That isn’t a PDF', text: 'Blad opens PDF files. To turn pictures into a PDF, use Combine files on the home screen.', buttons: [{ label: 'OK', value: null, kind: 'primary' }] });
 }
 
 async function combine() {
@@ -203,7 +265,7 @@ async function combine() {
     const { data, skipped } = await mergeFiles(list, askPassword);
     createTab({ name: 'Combined.pdf', path: null, data, unsaved: true });
     if (skipped.length) {
-      ask({ title: 'Some files were left out', text: `These could not be read: ${skipped.join(', ')}.`, buttons: [{ label: 'OK', value: null, kind: 'primary' }] });
+      askHere({ title: 'Some files were left out', text: `These could not be read: ${skipped.join(', ')}.`, buttons: [{ label: 'OK', value: null, kind: 'primary' }] });
     }
   } catch (error) {
     console.error(error);
@@ -266,7 +328,11 @@ async function drawRecents() {
   );
 }
 
-$('home-button').addEventListener('click', () => activate(null));
+$('home-button').addEventListener('click', () => choose(null));
+// The tab on screen stays in sight when the window gets smaller.
+new ResizeObserver(() => active?.element.scrollIntoView({ inline: 'nearest' })).observe($('tabs'));
+// A menu in the document only closes by itself for a click in the document.
+window.addEventListener('pointerdown', () => active?.api?.closeMenus(), { capture: true });
 $('tabs').addEventListener('wheel', ({ deltaX, deltaY }) => ($('tabs').scrollLeft += deltaX || deltaY), { passive: true });
 $('new-tab').addEventListener('click', openPicker);
 $('open').addEventListener('click', openPicker);
@@ -277,18 +343,20 @@ $('clear-recents').addEventListener('click', async () => {
   drawRecents();
 });
 $('theme').addEventListener('click', pickTheme);
+const stillness = matchMedia('(prefers-reduced-motion: reduce)');
+stillness.addEventListener('change', showTheme);
 showTheme();
 
 function showTheme() {
   wear(document.documentElement, settings);
-  const moves = settings.movingBackground !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const moves = settings.movingBackground !== false && !stillness.matches;
   moveScene(document.querySelector('.scene'), moves ? settings.theme : null);
   $('theme').replaceChildren(miniature(settings.theme), themeName(settings));
 }
 
 async function pickTheme() {
   await chooseTheme(settings, changeSettings);
-  active?.api?.onShow();
+  giveKeys();
 }
 
 function changeSettings(changes) {
@@ -302,10 +370,17 @@ function changeSettings(changes) {
 
 async function print({ name, pages }) {
   const area = $('print-area');
-  const images = pages.map(({ url }) => el('img', { src: url, alt: '' }));
-  area.replaceChildren(...images.map((image) => el('div', {}, image)));
+  // A sheet is a picture of a page, or for an XFA form the page itself.
+  const sheets = pages.map(({ url, node }) => (node ? document.adoptNode(node) : el('img', { src: url, alt: '' })));
+  area.replaceChildren(...sheets.map((sheet) => el('div', {}, sheet)));
+  const { css, fonts = [] } = pages[0];
+  if (css) area.firstChild.prepend(el('style', {}, css));
+  const lent = fonts.filter((font) => !document.fonts.has(font));
   try {
-    await Promise.all(images.map((image) => image.decode()));
+    for (const font of lent) document.fonts.add(font);
+    await Promise.all(sheets.filter((sheet) => sheet.matches('img')).map((image) => image.decode()));
+    // A picture inside a form that can't be read is left out, as on screen.
+    await Promise.all([...area.querySelectorAll('svg img')].map((image) => image.decode().catch(() => {})));
     // Chromium prints the frame that has the focus. Without this it would print the
     // toolbar and whatever is on screen instead of these sheets.
     document.activeElement?.blur();
@@ -314,7 +389,23 @@ async function print({ name, pages }) {
     return await blad.print({ name, landscape: pages[0].width > pages[0].height });
   } finally {
     area.replaceChildren();
-    active?.api?.onShow();
+    for (const font of lent) document.fonts.delete(font);
+    giveKeys();
+  }
+}
+
+/** Turn a sheet into a PDF. Its title becomes that of the PDF. */
+async function toPdf(sheet, title) {
+  const area = $('print-area');
+  const { title: before } = document;
+  area.replaceChildren(document.adoptNode(sheet));
+  document.title = title;
+  try {
+    await Promise.all([...sheet.querySelectorAll('img')].map((image) => image.decode()));
+    return await blad.toPdf();
+  } finally {
+    area.replaceChildren();
+    document.title = before;
   }
 }
 
@@ -368,7 +459,18 @@ blad.onCloseRequest(async () => {
   if (closing) return;
   closing = true;
   try {
-    for (const tab of [...tabs]) if (!(await settle(tab))) return;
+    // Again after every question: while one document is being saved, someone may go on in another.
+    const given = new Set();
+    for (let asked = true; asked; ) {
+      asked = false;
+      for (const tab of [...tabs]) {
+        if (given.has(tab)) continue;
+        const answer = await settle(tab);
+        if (!answer) return;
+        if (answer === 'discard') given.add(tab);
+        asked ||= answer !== true;
+      }
+    }
     for (const tab of tabs) tab.api?.rememberView();
     await Promise.all(tabs.map((tab) => tab.api?.forget()));
     await blad.closeWindow();
@@ -392,10 +494,14 @@ window.connectViewer = (frameWindow) => {
     settings,
     blad,
     isActive: () => active === tab,
+    /** The window itself has a question open. */
+    isAsking: () => Boolean(document.querySelector('dialog[open]')),
+    /** What is open in the other tabs. */
+    otherPaths: ({ unsaved = false } = {}) => tabs.filter((other) => other !== tab && other.file.path && (!unsaved || other.dirty)).map((other) => other.file.path),
     ready(api) {
       tab.api = api;
       tab.file.data = null; // The frame has its own copy now.
-      if (active === tab && !document.querySelector('dialog[open]')) api.onShow();
+      if (active === tab) api.onShow();
     },
     update(changes) {
       if ('dirty' in changes) tab.dirty = changes.dirty;
@@ -412,13 +518,20 @@ window.connectViewer = (frameWindow) => {
     changeSettings,
     pickTheme,
     print,
+    toPdf,
+    /** Open a file that was just written. A tab that still shows what was in it before makes way. */
+    openWritten(path) {
+      const old = tabs.find((other) => other !== tab && !other.dirty && other.file.path?.toLowerCase() === path.toLowerCase());
+      if (old) dropTab(old);
+      return openPaths([path]);
+    },
   };
 };
 
 activate(null);
 $('home').hidden = false;
 $('home-button').setAttribute('aria-current', 'page');
-await startTimer(() => active?.api?.onShow());
+await startTimer(giveKeys);
 await drawRecents();
 const asked = await blad.ready();
 await offerRecovery();

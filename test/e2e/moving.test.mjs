@@ -26,12 +26,20 @@ async function reopen() {
   await frame.locator('.stampEditor canvas').waitFor();
 }
 const inFile = async () => (await inspect(t.doc('report.pdf'))).pages.map(({ kinds }) => kinds.filter((kind) => kind === 'Stamp').length);
+/** The notes on the first two pages, and the windows for a note that belong to no mark. */
+const notesInFile = async () =>
+  (await inspect(t.doc('report.pdf'))).pages.slice(0, 2).map(({ annotations }) => {
+    const windows = annotations.filter(({ subtype }) => subtype === 'Popup').map(({ id }) => id);
+    const marks = annotations.filter(({ contentsObj, subtype }) => subtype !== 'Popup' && contentsObj?.str);
+    return [...marks.map(({ contentsObj }) => contentsObj.str), ...windows.filter((id) => !marks.some(({ popupRef }) => popupRef === id)).map(() => 'loose window')];
+  });
 const shown = () => frame.evaluate(() => [...document.querySelectorAll('.stampEditor')].map((mark) => Number(mark.closest('.page').dataset.pageNumber)));
 
 test('a stamp from last time that is dragged to the next page is saved there', async () => {
   await frame.click('button[data-tool=stamp]');
   await frame.click('.rubber >> nth=1');
   await frame.locator('.stampEditor canvas').waitFor();
+  await frame.evaluate(() => ([...viewer.tools.ui.getEditors(0)][0].comment = 'Seen by me'));
   await save(t, frame);
   await reopen();
   const mark = await frame.locator('.stampEditor').boundingBox();
@@ -46,6 +54,7 @@ test('a stamp from last time that is dragged to the next page is saved there', a
   await until(frame, 'the stamp to be on page 2', () => document.querySelector('.page[data-page-number="2"] .stampEditor'));
   await save(t, frame);
   assert.deepEqual((await inFile()).slice(0, 3), [0, 1, 0]);
+  assert.deepEqual(await notesInFile(), [[], ['Seen by me']]);
 });
 
 test('the tools still work afterwards', async () => {
@@ -61,6 +70,7 @@ test('undo brings the stamp back to its own page, once', async () => {
   assert.deepEqual(await shown(), [1]);
   await save(t, frame);
   assert.deepEqual((await inFile()).slice(0, 3), [1, 0, 0]);
+  assert.deepEqual(await notesInFile(), [['Seen by me'], []]);
 });
 
 /** Go to a page and paste a picture before that page is drawn. */

@@ -271,4 +271,41 @@ test('on a page that was turned, marks land where they are put', async () => {
   }
 });
 
+test('Esc halfway through a stroke drops that stroke only', async () => {
+  await t.page.keyboard.press('Escape');
+  await frame.evaluate(() => (viewer.pdfViewer.currentPageNumber = 1));
+  await frame.selectOption('#zoom', 'page-fit');
+  await until(frame, 'page 1', () => document.querySelector('.page[data-page-number="1"] .textLayer .endOfContent'));
+  await pick('d', 'pen');
+  const strokes = () => frame.evaluate(() => [...document.querySelectorAll('.page[data-page-number="1"] svg.draw path')].reduce((sum, path) => sum + (path.getAttribute('d')?.match(/M/g)?.length ?? 0), 0));
+  const had = await strokes();
+  const calledOff = async (y) => {
+    await t.page.mouse.move(...(await point(0.55, y)));
+    await t.page.mouse.down();
+    await t.page.mouse.move(...(await point(0.75, y)), { steps: 8 });
+    await t.page.keyboard.press('Escape');
+    await t.page.mouse.move(...(await point(0.8, y)), { steps: 4 });
+    await t.page.mouse.up();
+  };
+  const line = async (y, many) => {
+    await drag(t, frame, [0.55, y], [0.75, y]);
+    await until(frame, `${many} strokes`, (wanted) => [...document.querySelectorAll('.page[data-page-number="1"] svg.draw path')].reduce((sum, path) => sum + (path.getAttribute('d')?.match(/M/g)?.length ?? 0), 0) === wanted, many);
+  };
+  // As the very first stroke.
+  await calledOff(0.08);
+  assert.equal(await strokes(), had);
+  await line(0.11, had + 1);
+  // After other strokes, which stay.
+  await line(0.14, had + 2);
+  await calledOff(0.17);
+  assert.equal(await strokes(), had + 2);
+  assert.equal(await frame.evaluate(() => viewer.tools.current), 'draw');
+  await line(0.2, had + 3);
+  // Without a stroke under way Esc does what it did before.
+  await t.page.keyboard.press('Escape');
+  await t.page.keyboard.press('Escape');
+  await until(frame, 'the pen put away', () => viewer.tools.current === 'select');
+  assert.ok((await strokes()) >= 3, 'the new strokes are still there');
+});
+
 test('nothing was logged as an error', () => assert.deepEqual(t.problems, []));

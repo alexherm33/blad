@@ -11,19 +11,19 @@ const SAME_WAY = 3;
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** In the layer with the text, but not part of the text. */
-const EXTRAS = '.selected-text, .endOfContent, .editToolbar';
+export const EXTRAS = '.selected-text, .endOfContent, .editToolbar';
 
 const between = (value, low, high) => Math.max(low, Math.min(high, value));
 const outside = (value, low, high) => Math.max(low - value, 0, value - high);
 const apart = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
 const shared = (p, q) => Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
-const turned = (x, y, angle) => {
+export const turned = (x, y, angle) => {
   const [cos, sin] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
   return [x * cos + y * sin, y * cos - x * sin];
 };
 
 /** Where the words of one page are, in pixels from its corner. */
-class PageText {
+export class PageText {
   #directions = new Map();
   #range = document.createRange();
 
@@ -60,6 +60,17 @@ class PageText {
     const long = cos > sin ? (width - tall * sin) / cos : (height - tall * cos) / sin;
     const corner = this.layer.getBoundingClientRect();
     return { x: left + width / 2 - corner.left, y: top + height / 2 - corner.top, length: Math.max(0, long), height: tall };
+  }
+
+  /** Every sign of a piece with the place of its middle. An accent belongs to the letter before it. */
+  signs(piece) {
+    const { data } = piece.node;
+    const signs = [];
+    for (const { index, 0: sign } of data.matchAll(/\S\p{M}*/gu)) {
+      const to = index + sign.length;
+      signs.push({ from: index, to, sign, ...this.#measure(piece, index, to) });
+    }
+    return signs;
   }
 
   /** A piece, or part of it, as seen when its lines run level. */
@@ -199,8 +210,8 @@ class PageText {
     });
   }
 
-  /** The bands as the outline of an SVG path. The layer is one wide and one high. */
-  outline(range) {
+  /** The bands as the outline of an SVG path. The layer is one wide and one high. With `room`, they stick out that part of their height above and below, and a quarter of it at the ends. */
+  outline(range, room = 0) {
     const main = Number(this.layer.dataset.mainRotation) || 0;
     const { width, height } = this.box;
     const corner = (along, across, angle) => {
@@ -208,7 +219,11 @@ class PageText {
       const [u, v] = [x / width, y / height];
       return (main === 90 ? [v, 1 - u] : main === 180 ? [1 - u, 1 - v] : main === 270 ? [1 - v, u] : [u, v]).map((part) => part.toFixed(5)).join(' ');
     };
-    return this.bands(range).map(({ start, end, top, bottom, angle }) => `M${corner(start, top, angle)}L${corner(end, top, angle)}L${corner(end, bottom, angle)}L${corner(start, bottom, angle)}Z`).join('');
+    return this.bands(range).map(({ start, end, top, bottom, angle }) => {
+      const extra = (bottom - top) * room;
+      const [from, to, upper, lower] = [start - extra / 4, end + extra / 4, top - extra, bottom + extra];
+      return `M${corner(from, upper, angle)}L${corner(to, upper, angle)}L${corner(to, lower, angle)}L${corner(from, lower, angle)}Z`;
+    }).join('');
   }
 }
 

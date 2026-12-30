@@ -4,7 +4,7 @@ A PDF reader for Windows without ads, accounts or tracking. Blad itself makes no
 
 ## Install
 
-Download `Blad-Setup-1.5.1.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. To update an older version, close Blad and run the new installer; your settings, recent files and signatures stay.
+Download `Blad-Setup-1.6.1.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. To update an older version, close Blad and run the new installer; your settings, recent files and signatures stay.
 
 The installer is not signed with a paid certificate, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
@@ -22,10 +22,26 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 | Fill in and sign | Form fields, including sums the form works out itself. Draw, type or photograph a signature. |
 | Pages | Turn, move, delete, add, copy to a new PDF. Combine PDFs and images. Page changes can be undone. |
 | Print | All pages or a range, with your marks. |
+| Study summary | Everything you highlighted and noted on one sheet, with page numbers. Save it as a PDF or copy it into Word. |
+| Test yourself | Covers the words you highlighted, so you can check whether you know them. |
 | Focus timer | Work in rounds of 25 minutes with breaks in between, like the Pomodoro technique. |
 | Themes | Light, Dark, Old paper, Black, and six with a picture behind the window: Nebula, Earth, Mountains, Northern lights, Deep sea and Sunrise. |
 
 Marks are saved as standard PDF annotations, so other readers show them and you can change them later. Press **F1** in a document for the keyboard shortcuts. Other programs may call an underline a highlight, and a line, arrow, box or stamp a drawing or picture, because that is how Blad stores them.
+
+### Study summary
+
+Highlight what matters while you read. Then open **Notes** at the left and choose **Study summary**, or use the **More** menu. You get every highlight, underlined text and note in reading order, each with its page number; click a number to go there. Struck out text is left out, unless you attached a note to it.
+
+**By colour** puts what you marked in the same colour together. Click the name of a colour to give it your own title, such as Definitions for yellow. Blad remembers those titles for your other documents.
+
+**Save as PDF** makes a new file, and **Copy** puts the summary on the clipboard for Word and other programs. If a highlight has no text under it, because the page is a scan or it lies on a drawing, the summary shows a picture of that part of the page. In a copy that is only a remark. To get text from scans, choose **More > Make scans searchable** first.
+
+### Test yourself
+
+Next to **Study summary** is **Test yourself**. Every highlight is covered with its own colour. Try to recall the words, then press **Space** to see them, and **→** if you knew them or **←** if you didn't. You can also click any cover you like. At the end you can practise only the ones you missed.
+
+If you use several colours, the round buttons in the bar choose which ones are covered. The test starts at the page you are on, stops with **Esc**, and never changes your PDF.
 
 ### Focus timer
 
@@ -75,7 +91,7 @@ Built on Electron, [PDF.js](https://mozilla.github.io/pdf.js/), [pdf-lib](https:
 - `src/main/timer.js` keeps the time of the focus timer, because Windows slows down the clocks of a minimised window. `src/renderer/timer.js` shows it.
 - `src/renderer/themes.json` and `themes.css` hold the themes. A new one needs an entry in both. `node build/scenes.mjs nebula` paints a picture again.
 - `src/renderer/scenes.js` lets the graphics card draw the themes that really move, each described in its own `scene-*.js`. Without a usable graphics card they show a still picture. `node build/earth.mjs ground clouds sky`, and then `still`, paints the pictures of Earth again. `node build/photos.mjs mountains aurora noise`, and then `still-mountains still-aurora`, cuts the photographs in `build/photos` into layers again.
-- `src/renderer/viewer` is one document. `safety.js` makes the recovery copies, `ocr.js` reads scans. `selecting.js` lets the text selection follow the mouse and draws it.
+- `src/renderer/viewer` is one document. `safety.js` makes the recovery copies, `ocr.js` reads scans. `selecting.js` lets the text selection follow the mouse and draws it. `marks.js` finds the words under every highlight, for the study summary in `study.js` and the test in `quiz.js`. `pages.js` changes pages, `appearance.js` draws text boxes with letters PDF.js can’t write, and `proof.js` checks that what was saved can be read back.
 
 Settings, the recent files list and saved signatures (encrypted for your Windows account) are in `%APPDATA%\Blad`.
 

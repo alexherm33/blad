@@ -62,6 +62,9 @@ export async function askLanguages(count, chosen) {
 export async function readPages(doc, numbers, { languages, signal, onProgress }) {
   const { default: tesseract } = await import('/ocr/engine/tesseract.esm.min.js');
   const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve(null), { once: true }));
+  // Set when the engines are about to end. What is sent to an ended engine fails with an error nobody can catch.
+  const ended = new AbortController();
+  const halted = AbortSignal.any([signal, ended.signal]);
   const queue = [...numbers];
   const results = [];
   const engines = [];
@@ -78,12 +81,12 @@ export async function readPages(doc, numbers, { languages, signal, onProgress })
     });
     engines.push(starting);
     const engine = await Promise.race([starting, stopped]);
-    if (!engine) return;
+    if (!engine || halted.aborted) return;
     await engine.setParameters({ user_defined_dpi: String(DPI) });
-    while (queue.length && !signal.aborted) {
+    while (queue.length && !halted.aborted) {
       const number = queue.shift();
       try {
-        const words = await Promise.race([readPage(doc, number, engine), stopped]);
+        const words = await Promise.race([readPage(doc, number, engine, halted), stopped]);
         if (!words) return;
         if (words.length) results.push({ index: number - 1, words });
       } catch (error) {
@@ -97,24 +100,25 @@ export async function readPages(doc, numbers, { languages, signal, onProgress })
   try {
     await Promise.all(Array.from({ length: Math.min(ENGINES, numbers.length) }, run));
   } finally {
+    ended.abort();
     for (const starting of engines) starting.then((engine) => engine.terminate(), () => {});
   }
   if (failure && !results.length && !signal.aborted) throw new Error(`The text could not be read. ${failure.message ?? failure}`);
   return results;
 }
 
-async function readPage(doc, number, engine) {
+async function readPage(doc, number, engine, halted) {
   const page = await doc.getPage(number);
   const { width, height } = page.getViewport({ scale: 1 });
   const viewport = page.getViewport({ scale: Math.min(DPI / 72, MAX_SIDE / Math.max(width, height)) });
   let tilt = 0;
-  let lines = await readPicture(page, viewport, tilt, engine);
+  let lines = await readPicture(page, viewport, tilt, engine, halted);
   // Crooked paper, such as a photo of a letter, reads much better once it is straight.
   for (let turns = 0; turns < 2; turns++) {
     const more = tiltOf(lines);
     if (Math.abs(more) < CROOKED) break;
     tilt += more;
-    lines = await readPicture(page, viewport, tilt, engine);
+    lines = await readPicture(page, viewport, tilt, engine, halted);
   }
   const { items } = await page.getTextContent();
   page.cleanup();
@@ -129,15 +133,19 @@ async function readPage(doc, number, engine) {
 const turnAround = ({ width, height }, tilt) => ({ cos: Math.cos(tilt), sin: Math.sin(tilt), middleX: width / 2, middleY: height / 2 });
 
 /** The lines of text on a page, after turning it back by `tilt`. */
-async function readPicture(page, viewport, tilt, engine) {
+async function readPicture(page, viewport, tilt, engine, halted) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(viewport.width);
   canvas.height = Math.round(viewport.height);
   const { cos, sin, middleX, middleY } = turnAround(viewport, tilt);
   const transform = tilt ? [cos, -sin, sin, cos, middleX - middleX * cos - middleY * sin, middleY + middleX * sin - middleY * cos] : null;
   await page.render({ canvas, viewport, transform, background: '#fff', annotationMode: pdfjs.AnnotationMode.DISABLE }).promise;
-  const { data } = await engine.recognize(canvas, {}, { blocks: true, text: false });
+  // Packed here rather than by the engine: that takes a moment, in which it can be stopped.
+  const picture = await new Promise((resolve) => canvas.toBlob(resolve));
   canvas.width = canvas.height = 0;
+  const bytes = new Uint8Array(await picture.arrayBuffer());
+  halted.throwIfAborted();
+  const { data } = await engine.recognize(bytes, {}, { blocks: true, text: false });
   return (data.blocks ?? []).flatMap(({ paragraphs }) => paragraphs.flatMap(({ lines }) => lines));
 }
 

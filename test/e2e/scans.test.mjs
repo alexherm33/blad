@@ -70,6 +70,15 @@ test('the text can be selected and copied from the picture', async () => {
   assert.equal(await frame.evaluate(() => getSelection().toString().replaceAll('\r', '')), `${DUTCH[1]}\n${DUTCH[2]}`);
 });
 
+test('a highlight in the picture says what is under it, for the study summary', async () => {
+  await frame.click('.textLayer .editToolbar .highlightButton'); // The two lines are still selected.
+  await until(frame, 'the mark', () => [...viewer.tools.ui.getEditors(0)].length === 1);
+  const said = await frame.evaluate(async () => (await (await import('/viewer/marks.js')).collectMarks(viewer.doc)).map(({ kind, text }) => [kind, text]));
+  assert.deepEqual(said, [['highlight', `${DUTCH[1]} ${DUTCH[2]}`]]);
+  await frame.click('button[data-tool=select]');
+  await until(frame, 'reading', () => viewer.tools.current === 'select');
+});
+
 test('the saved file holds the text once, looks the same and is a normal PDF', async () => {
   await save(t, frame);
   const { pages } = await inspect(t.doc('scan.pdf'));
@@ -153,6 +162,24 @@ test('reading can be stopped, and what was read stays', async () => {
     return some;
   });
   assert.equal(read, count);
+});
+
+test('stopping just as a page goes to the engine leaves no error behind', async () => {
+  await frame.evaluate(() => {
+    const { toBlob } = HTMLCanvasElement.prototype;
+    // The picture of a page is packed right before it is sent, which takes a moment. Stop then.
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      HTMLCanvasElement.prototype.toBlob = toBlob;
+      toBlob.apply(this, args);
+      document.querySelector('#job button').click();
+    };
+  });
+  await frame.click('#more-menu');
+  await frame.click('[role=menuitem]:has-text("Make scans searchable")');
+  await frame.click('dialog[open] .primary');
+  await until(frame, 'the stop', () => /^Stopped|can now be searched/.test(document.querySelector('#toast').textContent) && document.querySelector('#job').hidden && !document.body.classList.contains('busy'));
+  await t.page.waitForTimeout(1500); // The other engines finish drawing their pages.
+  assert.deepEqual(t.problems, []);
 });
 
 test('a document can be closed while its scans are read', async () => {

@@ -55,5 +55,20 @@ export function ask({ title, text, buttons, content }) {
   });
 }
 
+/** In a group of radio buttons the arrow keys go to the next one, and pick it. */
+export function withArrows(group) {
+  group.addEventListener('keydown', (event) => {
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+    if (!step || event.ctrlKey || event.altKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const all = [...group.querySelectorAll('[role=radio]')];
+    const next = all[(all.indexOf(event.target.closest('[role=radio]')) + step + all.length) % all.length];
+    next.focus();
+    next.click();
+  });
+  return group;
+}
+
 export const isTyping = (target) =>
   target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? '');

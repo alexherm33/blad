@@ -53,10 +53,10 @@ export class SafetyCopy {
 }
 
 /**
- * Text being typed and lines being drawn are not part of the document until they are finished.
+ * Text being typed, lines being drawn and a note being written are not part of the document until they are finished.
  * Lend them to it while `read` collects the marks, without disturbing the user.
  */
-export function withUnfinished({ doc, pdfViewer, ui, pen, read }) {
+export function withUnfinished({ doc, pdfViewer, ui, pen, note, read }) {
   const storage = doc.annotationStorage;
   const undo = [];
   const lend = (data) => {
@@ -72,11 +72,36 @@ export function withUnfinished({ doc, pdfViewer, ui, pen, read }) {
       undo.push(() => delete typing.editor.serialize);
     } else if (typing) lend(typing.data);
   }
+  if (note) undo.push(lendNote(storage, note));
   try {
     return read();
   } finally {
     for (const step of undo) step();
   }
+}
+
+/** Returns how to take it back. */
+function lendNote(storage, { editor, text }) {
+  if (typeof editor.serialize === 'function') {
+    // These are what PDF.js looks at when it writes a mark.
+    const borrowed = { hasEditedComment: true, comment: { text, deleted: false } };
+    const own = Object.keys(borrowed).map((name) => [name, Object.getOwnPropertyDescriptor(editor, name)]);
+    for (const [name, value] of Object.entries(borrowed)) Object.defineProperty(editor, name, { configurable: true, get: () => value });
+    return () => {
+      for (const [name, before] of own) {
+        delete editor[name];
+        if (before) Object.defineProperty(editor, name, before);
+      }
+    };
+  }
+  // A mark in the file, while no tool is in use.
+  const known = new Set([...storage].map(([key]) => key));
+  const before = editor.comment;
+  editor.comment = text;
+  return () => {
+    editor.comment = before;
+    for (const [key] of [...storage]) if (!known.has(key)) storage.remove(key);
+  };
 }
 
 function unfinishedText(pdfViewer, ui) {

@@ -23,6 +23,11 @@ export class Rail {
   #observer;
   #drop = null;
   #notesStale = true;
+  #notesTimer = 0;
+  /** The keys were for the list when its sheets were replaced. */
+  #hadKeys = false;
+  /** The last thing done was something in the list, so the selection is what the reader pointed at. */
+  #held = false;
 
   constructor({ root, actions, goTo, goToDestination, goToNote }) {
     this.root = root;
@@ -33,6 +38,7 @@ export class Rail {
     this.list = root.querySelector('#sheets');
     this.tally = root.querySelector('#sheet-tally');
     this.panels = { pages: root.querySelector('#panel-pages'), outline: root.querySelector('#panel-outline'), notes: root.querySelector('#panel-notes') };
+    this.notesList = root.querySelector('#notes-list');
     this.tabs = [...root.querySelectorAll('[role=tab]')];
     for (const tab of this.tabs) tab.addEventListener('click', () => this.show(tab.dataset.panel));
 
@@ -77,6 +83,8 @@ export class Rail {
     this.#notesStale = true;
     this.#sheets = [];
     this.#selected = new Set(selected.filter((index) => index < (doc?.numPages ?? 0)));
+    this.#anchor = Math.min(...this.#selected, doc?.numPages ?? 0);
+    this.#hadKeys = this.list.contains(document.activeElement);
     const { scrollTop } = this.list;
     this.list.replaceChildren();
     this.panels.outline.replaceChildren();
@@ -104,10 +112,21 @@ export class Rail {
     if (!node) return;
     node.classList.add('current');
     node.setAttribute('aria-current', 'page');
-    if (!this.list.contains(document.activeElement)) {
+    if (this.#hadKeys) {
+      this.#hadKeys = false;
+      if (!this.#selected.size) this.#select([this.#current], this.#current);
+      const to = this.#sheets[this.#anchor].node;
+      to.focus({ preventScroll: true });
+      to.scrollIntoView({ block: 'nearest' });
+    } else if (!this.#held) {
       if (this.#selected.size <= 1) this.#select([this.#current], this.#current);
       node.scrollIntoView({ block: 'nearest' });
     }
+  }
+
+  /** The reader went on in the document. From now on a single selected sheet is the page in view. */
+  letGo() {
+    this.#held = false;
   }
 
   show(name) {
@@ -116,9 +135,11 @@ export class Rail {
     if (name === 'notes' && this.#notesStale) this.#loadNotes();
   }
 
+  /** Something was marked, written or taken away. Several changes at once are looked up together. */
   notesChanged() {
     this.#notesStale = true;
-    if (!this.panels.notes.hidden) this.#loadNotes();
+    clearTimeout(this.#notesTimer);
+    this.#notesTimer = setTimeout(() => this.#notesStale && !this.#abort.signal.aborted && !this.panels.notes.hidden && this.#loadNotes(), 250);
   }
 
   destroy() {
@@ -192,6 +213,7 @@ export class Rail {
     const node = event.target.closest('li');
     if (!node || this.actions.locked()) return;
     const index = Number(node.dataset.index);
+    this.#held = true;
     if (event.shiftKey) {
       this.#selected = new Set(this.#range(index));
       this.#paintSelection();
@@ -208,6 +230,7 @@ export class Rail {
 
   #onKey(event) {
     if (this.actions.locked()) return;
+    this.#held = true;
     const index = Number(document.activeElement?.dataset?.index ?? this.#current);
     const last = this.#sheets.length - 1;
     const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key];
@@ -315,7 +338,7 @@ export class Rail {
     const doc = this.#doc;
     if (!doc) return;
     this.#notesStale = false;
-    const panel = this.panels.notes;
+    const panel = this.notesList;
     if (!panel.childElementCount) panel.replaceChildren(el('p', { class: 'empty' }, 'Looking for notes…'));
     let notes;
     try {

@@ -1,0 +1,29 @@
+/*
+ * The sheet of a study summary: on screen in the dialog, and the same on paper.
+ * Paper is white in every theme, so its colours are its own.
+ */
+.summary-sheet {
+  color-scheme: only light;
+  color: #1c2a24;
+  font: 14.5px / 1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.summary-sheet h1 { margin: 0; font: 600 23px / 1.25 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+.summary-sheet .source { margin: 4px 0 22px; padding-bottom: 14px; border-bottom: 1px solid #c3cec5; color: #4c5d54; font-size: 12.5px; }
+.summary-sheet h2 { margin: 26px 0 8px; font: 600 17px / 1.4 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; break-after: avoid; }
+.summary-sheet .source + section h2 { margin-top: 0; }
+.summary-sheet ul { margin: 0; padding: 0; list-style: none; }
+.summary-sheet li { display: grid; grid-template-columns: var(--stamp, 34px) minmax(0, 1fr); align-items: baseline; gap: 14px; padding: 5px 0; break-inside: avoid; }
+.summary-sheet li.long { break-inside: auto; }
+.summary-sheet li:has(img) { align-items: start; }
+.summary-sheet p { margin: 0; color: inherit; orphans: 3; widows: 3; }
+
+/* The page number wears the mark: a stroke of the highlighter, or a line under it. */
+.summary-sheet .page-stamp { justify-self: start; min-width: 28px; padding: 0 6px; border: 0; border-radius: 2px; background: var(--mark, none); color: #1c2a24; font: 14.5px / 22px Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; text-align: center; }
+.summary-sheet .page-stamp.highlight.dark { color: #fff; }
+.summary-sheet .page-stamp.underline { background: linear-gradient(var(--mark), var(--mark)) 50% 100% / 100% 2px no-repeat; }
+.summary-sheet .page-stamp.strike { background: linear-gradient(var(--mark), var(--mark)) 50% 55% / 100% 2px no-repeat; }
+.summary-sheet .said { white-space: pre-line; }
+.summary-sheet .own-note { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; margin-top: 3px; color: #4c5d54; }
+.summary-sheet .own-note .icon { width: 16px; height: 16px; translate: 0 3px; }
+.summary-sheet img { display: block; max-width: 100%; height: auto; margin: 2px 0; border: 1px solid #c3cec5; }

@@ -47,7 +47,8 @@ async function replace(from, to) {
 async function writeAtomic(filePath, data) {
   // Through a link, so that the link itself stays.
   filePath = await fs.realpath(filePath).catch(() => filePath);
-  const temp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${crypto.randomBytes(4).toString('hex')}.tmp`);
+  // Without the name of the file itself: that may be as long as Windows allows already.
+  const temp = path.join(path.dirname(filePath), `.blad-${crypto.randomBytes(6).toString('hex')}.tmp`);
   try {
     const handle = await fs.open(temp, 'wx');
     try {

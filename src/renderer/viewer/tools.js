@@ -1,7 +1,8 @@
-import { ask, el } from '../dom.js';
+import { ask, el, withArrows } from '../dom.js';
 import { icon } from '../icons.js';
 import { pdfjs } from './pdf.js';
-import { linesFrom } from './lining.js';
+import { selectedParts } from './lining.js';
+import './moving.js';
 import { pdfPoint } from './shapes.js';
 import { makeSignature, preview, startHeight } from './signature.js';
 import { MAX_LENGTH, STAMPS, drawStamp, stampMark, today } from './stamps.js';
@@ -47,17 +48,117 @@ const defaults = {
   [Param.FREETEXT_SIZE]: 12,
 };
 
-// A mark that was in the file and is dragged to another page becomes a new mark there, and the old
-// one is deleted. PDF.js then calls the new one deleted as well: it would be missing from the file.
-const { changeParent } = pdfjs.AnnotationEditorLayer.prototype;
-pdfjs.AnnotationEditorLayer.prototype.changeParent = function (mark) {
-  changeParent.call(this, mark);
-  if (!mark.annotationElementId) mark.deleted = false;
+const manager = pdfjs.AnnotationEditorUIManager.prototype;
+
+// Not every program gives a note a window of its own. PDF.js then says that a mark has none: its note opened
+// empty, and what was written there replaced the old one. The words of a text box are not a note.
+const { deserialize } = pdfjs.AnnotationEditorLayer.prototype;
+pdfjs.AnnotationEditorLayer.prototype.deserialize = async function (data) {
+  const { contentsObj, richText, subtype, it, inkLists } = data.data ?? {};
+  if (it === 'InkHighlight' && inkLists?.length) data.data.inkLists = [longEnough(inkLists[0])];
+  // For a text box PDF.js takes the lowest line for the first one, and showed the words a line or more too low.
+  // With more lines, start at the top of the box, where the words go when it is saved.
+  if (subtype === 'FreeText' && data.textContent?.length > 1 && !data.data.rotation) {
+    const { rect, defaultAppearanceData } = data.data;
+    data.textPosition = [data.textPosition[0], rect[3] - rect[1] - defaultAppearanceData.fontSize];
+  }
+  const mark = await deserialize.call(this, data);
+  if (mark && !mark.comment && contentsObj?.str && subtype !== 'FreeText') mark.setCommentData({ comment: contentsObj.str, popupRef: true, richText });
+  return mark;
 };
+
+/**
+ * The points of a freehand highlight, at least so far apart that PDF.js can draw around them. It never got to
+ * the end of a shorter one, so with a dot of another program on the page, Blad stood still with the first tool.
+ */
+function longEnough(points) {
+  const least = 10.2;
+  let [far, x, y] = [0, 1, 0];
+  for (let i = 2; i + 1 < points.length; i += 2) {
+    const [dx, dy] = [points[i] - points[0], points[i + 1] - points[1]];
+    const distance = Math.hypot(dx, dy);
+    if (distance > far) [far, x, y] = [distance, dx / distance, dy / distance];
+  }
+  if (far >= least) return points;
+  const middle = [points[0] + (x * far) / 2, points[1] + (y * far) / 2];
+  return [-1, 1].flatMap((side) => [middle[0] + (side * x * least) / 2, middle[1] + (side * y * least) / 2]);
+}
+
+// A text box without words says that there is nothing to write, also when it has to go from the file.
+const { registerEditorTypes, undo, redo } = manager;
+const patched = new WeakSet();
+/** PDF.js's pen. */
+let pen = null;
+manager.registerEditorTypes = function (types) {
+  pen = types.find(({ _type }) => _type === 'ink');
+  const { prototype } = types.find(({ _type }) => _type === 'freetext');
+  if (!patched.has(prototype)) {
+    patched.add(prototype);
+    const { serialize } = prototype;
+    prototype.serialize = function (...args) {
+      if (this.deleted && this.annotationElementId) return this.serializeDeleted();
+      const saved = serialize.apply(this, args);
+      if (saved && !args[0]) keepBox(this, saved);
+      return saved;
+    };
+  }
+  // PDF.js puts the border of a mark around it. Blad counts borders inside a box, which made a picture or stamp
+  // 4 pixels smaller on screen than it is in the file.
+  const stamp = types.find(({ _type }) => _type === 'stamp').prototype;
+  if (!patched.has(stamp)) {
+    patched.add(stamp);
+    const { render } = stamp;
+    stamp.render = function () {
+      const div = render.call(this);
+      div.style.boxSizing = 'content-box';
+      return div;
+    };
+  }
+  return registerEditorTypes.call(this, types);
+};
+
+// Esc halfway through a stroke: PDF.js finished the drawing with the button still down, and the next stroke was
+// lost. Only the stroke under way is dropped, the ones before it stay.
+window.addEventListener('keydown', (event) => {
+  const layer = event.key === 'Escape' ? pen?._currentParent : null;
+  if (!layer?.div?.classList.contains('drawing')) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const id = pen._currentDrawId;
+  // Ending the stroke makes it a step to undo. Undo it at once instead, so that redo can't bring it back.
+  layer.addCommands = ({ undo: drop }) => drop();
+  try {
+    pen._endDraw(null);
+  } finally {
+    delete layer.addCommands;
+  }
+  // With nothing left there is no drawing, and a next Esc puts the pen away.
+  if (!layer.div.closest('.page').querySelector(`#path_${id}`)?.getAttribute('d')) layer.endDrawingSession(true);
+}, { capture: true });
+
+/**
+ * A text box from the file that only got another colour stays where it was. PDF.js wrote down the box as it lays it
+ * out itself, which for the box of another program can be somewhere else.
+ */
+function keepBox({ _initialData: was, _hasBeenMoved }, saved) {
+  if (!was?.rect || _hasBeenMoved || ['value', 'fontSize', 'pageIndex'].some((part) => saved[part] !== was[part])) return;
+  const [left, bottom, right, top] = was.rect;
+  // PDF.js shrinks the letters when its lines don't fit. A box without room for them gets longer downwards.
+  const needed = was.rotation ? 0 : 1.35 * saved.fontSize * saved.value.split('\n').length;
+  saved.rect = [left, Math.min(bottom, top - needed), right, top];
+}
+
+/** The marks and the kind of the last change of colour or size. After undoing something, a next change is a new step. */
+const lastChange = new WeakMap();
+for (const [name, step] of Object.entries({ undo, redo })) {
+  manager[name] = function () {
+    lastChange.delete(this);
+    return step.call(this);
+  };
+}
 
 // PDF.js counts on the current page being drawn. While it isn't, a highlight on another page in
 // sight would fail, and so would letting go of a mark, after which no tool worked any more.
-const manager = pdfjs.AnnotationEditorUIManager.prototype;
 const { get: currentLayer } = Object.getOwnPropertyDescriptor(manager, 'currentLayer');
 const NOT_DRAWN = { div: el('div'), hasTextLayer: () => false, canCreateNewEmptyEditor: () => false, endDrawingSession: () => null };
 Object.defineProperty(manager, 'currentLayer', {
@@ -115,6 +216,16 @@ export class Tools {
     page.createAndAddNewEditor = function (...args) {
       const layer = nowOf(this);
       return layer?.div ? createAndAddNewEditor.apply(layer, args) : gone();
+    };
+    // While a page is drawn anew, the mark on it that has the focus loses it. PDF.js then always gives it back. But by the
+    // time someone is reading again, a mark that gets the focus asks for its tool, and the highlighter was back by itself.
+    const focused = new WeakMap();
+    page.pause = function (on) {
+      const { activeElement } = document;
+      if (on) return void (this.div.contains(activeElement) && focused.set(this, activeElement));
+      const mark = focused.get(this);
+      focused.delete(this);
+      if (mark) setTimeout(() => document.activeElement === document.body && pdfViewer.annotationEditorMode !== Mode.NONE && mark.focus({ preventScroll: true }));
     };
     for (const button of buttons) button.addEventListener('click', () => this.use(button.dataset.tool));
     this.#watchStrip();
@@ -178,11 +289,76 @@ export class Tools {
 
   #attach(ui) {
     this.ui = ui;
-    const boxesOf = ui.getSelectionBoxes.bind(ui);
+    const change = ui.updateParams.bind(ui);
+    ui.updateParams = (type, value) => this.#change(type, value, change);
+    const parts = () => selectedParts(this.pdfViewer.container, this.lining ? this.kind : 'marker');
+    // PDF.js asks this to hang its two buttons under the selected text. When that runs on, they belong on the last page.
     ui.getSelectionBoxes = (textLayer) => {
-      const boxes = boxesOf(textLayer);
-      return boxes && linesFrom(boxes, textLayer, this.lining ? this.kind : 'marker');
+      const last = parts().at(-1);
+      if (last && last.textLayer !== textLayer) queueMicrotask(() => last.textLayer.append(...textLayer.querySelectorAll(':scope > .editToolbar')));
+      return last?.boxes ?? null;
     };
+    ui.highlightSelection = (methodOfCreation = '', comment = false) => {
+      const selected = parts();
+      if (!selected.length) return;
+      document.getSelection().empty();
+      if (ui.getMode() !== Mode.NONE) return this.#mark(selected, methodOfCreation, comment);
+      ui.switchToMode(Mode.HIGHLIGHT, () => {
+        this.#mark(selected, methodOfCreation, comment);
+        ui.showAllEditors('highlight', true, true);
+      });
+    };
+  }
+
+  /** Marks the selected text: once on every page it is on, and as one step. */
+  #mark(selected, methodOfCreation, comment) {
+    let mark;
+    this.#asOneStep(() => {
+      for (const { textLayer, text, from, to, boxes } of selected) {
+        const layer = this.ui.getLayer(Number(textLayer.closest('.page')?.dataset.pageNumber) - 1);
+        if (!layer) this.onError(NOT_SHOWN);
+        else mark = layer.createAndAddNewEditor({ x: 0, y: 0 }, false, { methodOfCreation, boxes, text, anchorNode: from[0], anchorOffset: from[1], focusNode: to[0], focusOffset: to[1] }) ?? mark;
+      }
+    });
+    if (comment) mark?.editComment();
+  }
+
+  /** Whatever `run` changes is undone together. */
+  #asOneStep(run, options) {
+    const { ui } = this;
+    const { addCommands } = ui;
+    const steps = [];
+    ui.addCommands = (step) => {
+      if (step.mustExec) step.cmd();
+      steps.push(step);
+    };
+    try {
+      run();
+    } finally {
+      ui.addCommands = addCommands;
+    }
+    if (!steps.length) return;
+    ui.addCommands({
+      cmd: () => steps.forEach(({ cmd }) => cmd()),
+      undo: () => steps.toReversed().forEach(({ undo: back }) => back()),
+      post: () => steps.forEach(({ post }) => post?.()),
+      mustExec: false,
+      ...options,
+    });
+  }
+
+  /**
+   * Another colour or size right after the last one is the same step. PDF.js only looks at the kind of change:
+   * undo then gave the colour back to one mark, while the last one was changed on another.
+   */
+  #change(type, value, change) {
+    const { ui } = this;
+    const marks = [...this.pdfViewer.pdfDocument.annotationStorage].filter(([, mark]) => mark.div && mark.isSelected).map(([id]) => id);
+    if (!marks.length) return change(type, value);
+    const what = [type, ...marks].join();
+    const again = lastChange.get(ui) === what;
+    this.#asOneStep(() => change(type, value), { type, overwriteIfSameType: again, keepUndo: again });
+    lastChange.set(ui, what);
   }
 
   /** Is the highlighter used to underline or strike out? */
@@ -207,10 +383,9 @@ export class Tools {
     if (!editor) return null;
     // On a turned page PDF.js mixes up the width and height of a picture.
     if (size) [editor.width, editor.height] = size.map((side, axis) => side / editor.pageDimensions[axis]);
-    const add = () => (editor.parent ? editor.parent.addOrRebuild(editor) : ui.rebuild(editor));
-    // Pictures report themselves to the undo list once they are read.
-    if (data.annotationType === Mode.STAMP) add();
-    else ui.addCommands({ cmd: add, undo: () => editor.remove(), mustExec: true });
+    // Marks report themselves to the undo list, pictures as soon as they are read.
+    if (editor.parent) editor.parent.addOrRebuild(editor);
+    else ui.rebuild(editor);
     if (picture) ui.imageManager.deleteId(picture.id); // The mark holds on to it from here.
     return editor;
   }
@@ -340,7 +515,7 @@ export class Tools {
   }
 
   #kindPicker() {
-    return el(
+    return withArrows(el(
       'div',
       { class: 'kinds', role: 'radiogroup', 'aria-label': 'Kind' },
       ...Object.entries(KINDS[this.current]).map(([kind, [label, image]]) => {
@@ -352,11 +527,11 @@ export class Tools {
         });
         return button;
       }),
-    );
+    ));
   }
 
   #swatches(colors, type) {
-    return el(
+    return withArrows(el(
       'div',
       { class: 'swatches', role: 'radiogroup', 'aria-label': 'Colour' },
       ...Object.entries(colors).map(([name, color]) => {
@@ -365,11 +540,11 @@ export class Tools {
         button.addEventListener('click', () => {
           this.#set(type, color);
           this.#drawStrip();
-          this.strip.querySelector('[aria-checked=true]')?.focus();
+          this.strip.querySelector('.swatches [aria-checked=true]')?.focus();
         });
         return button;
       }),
-    );
+    ));
   }
 
   #slider(label, type, min, max, step = 1) {

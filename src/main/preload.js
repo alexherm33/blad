@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('blad', {
   getSignatures: call('signatures:get'),
   setSignatures: call('signatures:set'),
   print: call('window:print'),
+  toPdf: call('window:pdf'),
   setFullScreen: call('window:fullscreen'),
   openDefaultApps: call('system:default-apps'),
   about: call('system:about'),
