@@ -3,7 +3,7 @@ import { fillIcons, icon } from '../icons.js';
 import { wear } from '../themes.js';
 import { formatPages, orderToPageInfo, parsePages, plural } from '../page-math.mjs';
 import { pdfjs, openPdf, WASM_URL } from './pdf.js';
-import { addHiddenText, blankPdf, separateForms, toSources, turnPages } from './pages.js';
+import { addHiddenText, addPageLabels, blankPdf, notePdf, separateForms, toSources, turnPages } from './pages.js';
 import { textBoxes, withAppearances } from './appearance.js';
 import { boxesOf, hasWork, marksIn, readsBack } from './proof.js';
 import { allRead, unread, without } from './pictures.js';
@@ -13,13 +13,17 @@ import { FindBar } from './find.js';
 import { NoteManager } from './notes.js';
 import { Rail } from './rail.js';
 import { HIGHLIGHT_OPTION, Tools } from './tools.js';
-import { watchLines } from './lining.js';
 import { watchSelecting } from './selecting.js';
 import { unfinishedDrawings, watchShapes } from './shapes.js';
 import { SafetyCopy, withUnfinished } from './safety.js';
 import { finishTyping } from './typing.js';
 import { Quiz } from './quiz.js';
+import { Covers } from './covers.js';
+import { pageMap } from '../box-math.mjs';
 import { StudySummary } from './study.js';
+import { addCopyButton, quotation } from './copying.js';
+import { askPaper } from './paper.js';
+import { selectedParts, watchLines } from './lining.js';
 import { collectMarks } from './marks.js';
 import { anyPicture, askLanguages, pagesWithoutText, readPages } from './ocr.js';
 import { EventBus, LinkTarget, PDFFindController, PDFLinkService, PDFScriptingManager, PDFViewer, ScrollMode, SpreadMode } from '/pdfjs/web/pdf_viewer.mjs';
@@ -128,7 +132,10 @@ linkService.goToDestination = (dest) => {
   return goToDestination(dest);
 };
 
-const findBar = new FindBar({ root: $('findbar'), eventBus, onClose: () => container.focus({ preventScroll: true }), findScans: hasScans, onScans: makeSearchable });
+const findBar = new FindBar({ root: $('findbar'), eventBus, onClose: () => container.focus({ preventScroll: true }), findScans: hasScans, onScans: makeSearchable, onFolder: (words) => host.searchFolder(words) });
+/** True once the document is there, false when it never came. */
+let arrive;
+const loaded = new Promise((resolve) => (arrive = resolve));
 const tools = new Tools({
   buttons: [...document.querySelectorAll('button[data-tool]')],
   strip: $('strip'),
@@ -137,6 +144,8 @@ const tools = new Tools({
   blad,
   stamps: { list: () => settings.stamps ?? [], keep: (stamps) => host.changeSettings({ stamps }) },
   onError: toast,
+  onBar: (bar) => addCopyButton(bar, copyWithSource),
+  onUse: () => covers.stop(), // Choosing a tool ends covering.
 });
 watchSelecting({ container, eventBus, ready: () => ['select', 'highlight'].includes(tools.current) });
 watchShapes({ container, pdfViewer, tools });
@@ -171,6 +180,8 @@ async function inFront() {
 /* ---------- studying ---------- */
 
 const quiz = new Quiz({ bar: $('quiz'), container, pdfViewer, eventBus, titleOf: (colour) => settings.colourNames?.[colour] || colour });
+// Boxes that aren't kept for the file yet go along in the safety copy.
+const covers = new Covers({ bar: $('covering'), container, pdfViewer, eventBus, blad, file, toast, onUnkept: () => safety.touch(), onDraw: (boxes) => rail.setBoxes(boxes) });
 const summary = new StudySummary({
   info: () => ({ doc, name: file.name, labels }),
   names: { get: () => settings, set: (changes) => host.changeSettings(changes) },
@@ -179,7 +190,8 @@ const summary = new StudySummary({
     clearPage();
     goToMark(mark);
   },
-  onTest: testMarks,
+  // With boxes the marks are gathered again, so that each box gets its place among them.
+  onTest: (marks) => (covers.boxes.length ? testYourself() : testMarks(marks)),
   toPdf: host.toPdf,
   async savePdf(name, data) {
     const result = await blad.saveAs({ name, dir: folderOf(file.path), data, source: file.path, taken: host.otherPaths({ unsaved: true }) });
@@ -199,7 +211,7 @@ async function openSummary() {
 
 async function testYourself() {
   if (!doc) return;
-  const marks = await whileBusy('Looking for highlights…', () => collectMarks(doc));
+  const marks = await whileBusy('Looking for highlights…', () => collectMarks(doc, { boxes: covers.boxes }));
   if (marks) await testMarks(marks);
 }
 
@@ -207,13 +219,23 @@ async function testMarks(marks) {
   await inFront(); // While it looked, the user may have gone to another document.
   if (gone || document.querySelector('dialog[open]')) return;
   if (tools.current !== 'select') await tools.use('select');
+  covers.stop();
+  covers.showAll(false); // They come back covered after the test.
   if (quiz.start(marks)) return clearPage();
   const answer = await ask({
     title: 'Nothing to test yet',
-    text: 'Highlight the words you want to learn. Blad then covers them, and you try to recall each one.',
+    text: 'Highlight the words you want to learn, or put boxes over them with More > Cover the answers. Blad then covers them, and you try to recall each one.',
     buttons: [{ label: 'Close', value: null }, { label: 'Start highlighting', value: true, kind: 'primary' }],
   });
   if (answer && tools.current !== 'highlight') tools.use('marker');
+}
+
+async function coverAnswers() {
+  if (!doc || presenting()) return;
+  if (covers.editing) return covers.stop();
+  quiz.stop();
+  if (tools.current !== 'select') await tools.use('select');
+  covers.start();
 }
 
 $('summary').addEventListener('click', openSummary);
@@ -257,6 +279,7 @@ async function open(bytes, view = {}, selected) {
   notes.destroy();
   quiz.stop();
   summary.close();
+  covers.clear();
   watchChanges(doc.annotationStorage);
 
   const ready = new Promise((resolve) => eventBus.on('pagesinit', resolve, { once: true }));
@@ -270,7 +293,7 @@ async function open(bytes, view = {}, selected) {
   if (view.rotation) pdfViewer.pagesRotation = view.rotation;
   if (view.page > 1) pdfViewer.currentPageNumber = Math.min(view.page, doc.numPages);
   if (view.place && view.place.page === view.page && (await rotationOf(view.page)) === view.place.rotate) returnTo(view.place);
-  rail.setDocument(doc, selected);
+  rail.setDocument(doc, selected, labels);
   rail.setCurrent(pdfViewer.currentPageNumber);
   showPage();
   findBar.refresh();
@@ -360,7 +383,7 @@ const safety = new SafetyCopy({
     await allRead(doc.annotationStorage, 2000);
     const data = await collect(true);
     if (!wanted() || !worthIt()) return;
-    await blad.writeRecovery({ id: safety.id, data, name: file.name, path: file.path, mtimeMs: file.mtimeMs, page: pdfViewer.currentPageNumber, scale: pdfViewer.currentScaleValue });
+    await blad.writeRecovery({ id: safety.id, data, covers: covers.forCopy(), name: file.name, path: file.path, mtimeMs: file.mtimeMs, page: pdfViewer.currentPageNumber, scale: pdfViewer.currentScaleValue });
   }),
   onError: () => toast('Blad can’t keep a safety copy of your changes right now. Save often.'),
 });
@@ -480,6 +503,7 @@ function wasWritten() {
   if (!dirty) safety.clear();
   // What is in the file now is no longer what an undone page change goes back to.
   for (const step of [...pageUndo, ...pageRedo]) step.dirty = true;
+  covers.saved();
 }
 
 let uiManager = null;
@@ -608,15 +632,26 @@ async function rebuildNow(sources, options) {
   await whileBusy('Changing pages…', () => holdingStill(() => putTogether(sources, options)));
 }
 
-async function putTogether(sources, { change, done, focus, page }) {
+async function putTogether(sources, { change, spare, done, focus, page }) {
   const before = await currentBytes({ goOn: false });
   let after = sources ? await extract(sources, before) : before;
   if (!after) throw new Error('The pages could not be rebuilt. The file may be damaged.');
-  if (change) after = await change(after).catch((error) => changeAnew(before, change, error));
-  pageUndo.push({ bytes: before, page: pdfViewer.currentPageNumber, dirty });
+  if (change) {
+    const written = after;
+    const apply = (how) => how(written).catch((error) => changeAnew(written, how, error));
+    after = await apply(change).catch((error) => {
+      if (!spare) throw error;
+      console.warn('The page numbers could not be kept:', error.message);
+      return apply(spare);
+    });
+  }
+  const step = { bytes: before, page: pdfViewer.currentPageNumber, dirty };
+  const count = doc.numPages;
+  pageUndo.push(step);
   let size = pageUndo.reduce((sum, { bytes }) => sum + bytes.byteLength, 0);
   while (pageUndo.length > UNDO_STEPS || (pageUndo.length > 1 && size > UNDO_BYTES)) size -= pageUndo.shift().bytes.byteLength;
   await open(after, { ...(await currentView()), page: page ?? (focus ? focus[0] + 1 : pdfViewer.currentPageNumber) }, focus);
+  step.covers = covers.move({ map: pageMap(sources, count, doc.numPages) }, doc.numPages);
   changed();
   pagesChangedAt = revision;
   toast(done, { label: 'Undo', run: undoPages });
@@ -625,7 +660,7 @@ async function putTogether(sources, { change, done, focus, page }) {
 /** pdf-lib gives up on damaged files that PDF.js can still read. Let PDF.js write the document anew, and try again. */
 async function changeAnew(written, change, reason) {
   console.warn('Rebuilding the document first:', reason.message);
-  const clean = await extract([allPages()], written);
+  const clean = await withCopy(written, (copy) => copy.extractPages([allPages()]));
   if (!clean) throw new Error('The pages could not be rebuilt. The file may be damaged.');
   return change(clean);
 }
@@ -650,6 +685,7 @@ async function stepPages(from, to, busy, done) {
       const step = from.pop();
       const rest = [...pageRedo];
       await open(step.bytes, { ...(await currentView()), page: step.page });
+      now.covers = covers.move(step.covers, doc.numPages);
       if (step.dirty) changed();
       else {
         setDirty(false);
@@ -707,7 +743,14 @@ async function insert(sources, count, done) {
   const added = await separateForms(sources, names);
   const after = rail.selection.at(-1);
   const focus = Array.from({ length: count }, (_, step) => after + 1 + step);
-  return rebuild([allPages(), ...added.map((source) => ({ ...source, insertAfter: after }))], { done, focus });
+  // PDF.js writes pages from two sources without the password and the printed page numbers, so both are put back.
+  const kept = await protection();
+  const printed = labels;
+  const locked = kept && ((bytes) => turnPages(bytes, [], 0, kept));
+  const change = printed ? (bytes) => addPageLabels(bytes, printed, after, kept) : locked;
+  // A damaged file gets the page without the numbers rather than not at all, but never without its password.
+  const spare = printed && (locked || (async (bytes) => bytes));
+  return rebuild([allPages(), ...added.map((source) => ({ ...source, insertAfter: after }))], { done, focus, change, spare });
 }
 
 async function insertFiles() {
@@ -728,6 +771,54 @@ async function insertBlank() {
   const page = await doc.getPage(rail.selection.at(-1) + 1);
   const { width, height } = page.getViewport({ scale: 1 });
   await insert([{ document: await blankPdf(width, height) }], 1, 'Added a blank page');
+}
+
+async function addNotePage() {
+  if (!doc || !(await mayChangePages())) return;
+  const after = rail.selection.at(-1);
+  const paper = await askPaper(labels?.[after] || after + 1, settings.paper);
+  if (!paper) return;
+  host.changeSettings({ paper });
+  const page = await doc.getPage(rail.selection.at(-1) + 1);
+  const { width, height } = page.getViewport({ scale: 1 });
+  await insert([{ document: await notePdf(width, height, paper) }], 1, 'Added a note page');
+}
+
+/* ---------- quoting ---------- */
+
+const COVERED = 'Part of that is covered. Click the box to look first.';
+/** Does the selection run over a page whose words aren't there to be read? */
+function selectsUndrawn() {
+  const selection = document.getSelection();
+  if (selection.isCollapsed || !selection.rangeCount) return false;
+  const range = selection.getRangeAt(0);
+  return [...pdfViewer.viewer.querySelectorAll('.page')].some((page) => range.intersectsNode(page) && !page.querySelector('.textLayer'));
+}
+function hidesSelection() {
+  const selection = document.getSelection();
+  return !selection.isCollapsed && selection.rangeCount > 0 && covers.hides(selection.getRangeAt(0));
+}
+// Copying would give away what a box covers. Leaving words out unnoticed would be worse than saying so.
+window.addEventListener('copy', (event) => {
+  if (!hidesSelection()) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  toast(COVERED);
+}, { capture: true });
+
+async function copyWithSource() {
+  if (!doc) return;
+  if (hidesSelection()) return toast(COVERED);
+  // After Ctrl+A only the pages that are drawn would come along, as if that were all of it.
+  if (selectsUndrawn()) return toast('That is too much to quote. Select fewer pages.');
+  const text = quotation(container, file.name, labels);
+  if (!text) return toast('Select some text first.');
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied with source');
+  } catch {
+    toast('Blad couldn’t copy that. Try again.');
+  }
 }
 
 /* ---------- text in scans ---------- */
@@ -1064,10 +1155,14 @@ new Menu(
     { label: 'Copy pages to a new PDF…', run: choosePagesToPullOut },
     { label: 'Add PDFs or images…', run: insertFiles },
     { label: 'Add a blank page', run: insertBlank },
+    { label: 'Add a note page…', run: addNotePage },
     { label: 'Make scans searchable…', disabled: Boolean(reading), run: makeSearchable },
     '-',
+    { label: 'Copy with source', key: 'Ctrl+Shift+C', disabled: !selectedParts(container, 'marker').length, run: copyWithSource },
     { label: 'Study summary…', run: openSummary },
     { label: 'Test yourself', run: testYourself },
+    { label: 'Cover the answers', key: 'C', checked: covers.editing, run: coverAnswers },
+    covers.boxes.length && { label: 'Cover all again', disabled: !covers.anyOpen, run: () => covers.showAll(false) },
     '-',
     { label: 'Back to where a link was', key: 'Alt+←', disabled: !trail.length, run: goBack },
     { label: 'Document details', run: showDetails },
@@ -1075,7 +1170,7 @@ new Menu(
   ],
   $('more-menu'),
 );
-new Menu(() => [{ label: 'Add PDFs or images…', run: insertFiles }, { label: 'Add a blank page', run: insertBlank }], $('put-in'));
+new Menu(() => [{ label: 'Add PDFs or images…', run: insertFiles }, { label: 'Add a blank page', run: insertBlank }, { label: 'Add a note page…', run: addNotePage }], $('put-in'));
 const sheetMenu = new Menu(() => [
   { label: 'Turn left', run: () => turn(-90) },
   { label: 'Turn right', run: () => turn(90) },
@@ -1083,6 +1178,7 @@ const sheetMenu = new Menu(() => [
   { label: 'Copy to a new PDF', run: () => pullOut(rail.selection) },
   { label: 'Add PDFs or images after…', run: insertFiles },
   { label: 'Add a blank page after', run: insertBlank },
+  { label: 'Add a note page after…', run: addNotePage },
   '-',
   { label: 'Delete', key: 'Del', disabled: rail.selection.length >= doc.numPages, run: () => removePages(rail.selection) },
 ]);
@@ -1126,7 +1222,9 @@ function showKeys() {
     Save: 'Ctrl+S',
     Print: 'Ctrl+P',
     'Find, next, previous': 'Ctrl+F, F3, Shift+F3',
+    'Search a folder': 'Ctrl+Shift+F',
     'Undo, redo': 'Ctrl+Z, Ctrl+Y',
+    'Copy selected text with its source': 'Ctrl+Shift+C',
     'Zoom in or out': 'Ctrl++, Ctrl+−, Ctrl+wheel',
     'Fit page, actual size, fit width': 'Ctrl+0, Ctrl+1, Ctrl+2',
     'Select, text, stamp, sign': 'V, T, M, S',
@@ -1134,6 +1232,8 @@ function showKeys() {
     'Draw, line, arrow, box': 'D, L, A, B',
     'Stop using a tool': 'Esc',
     'Test yourself: show, knew it, not yet': 'Space, →, ←',
+    'Cover the answers': 'C',
+    'While covering: remove or move a box': 'Del, arrows',
     'Page rail': 'F4',
     'Move the selected pages (in the rail)': 'Alt+↑, Alt+↓',
     'Full screen': 'F11',
@@ -1226,12 +1326,14 @@ function goBack() {
 }
 
 function undo() {
+  if (covers.editing) return covers.undo(); // Only the boxes.
   if (quiz.running) return; // The marks would go from under their covers.
   if (editState.hasSomethingToUndo) eventBus.dispatch('editingaction', { source: window, name: 'undo' });
   else undoPages();
 }
 
 function redo() {
+  if (covers.editing) return covers.redo();
   if (quiz.running) return;
   if (editState.hasSomethingToRedo) eventBus.dispatch('editingaction', { source: window, name: 'redo' });
   else redoPages();
@@ -1269,6 +1371,14 @@ function onKey(event) {
       return;
     }
   }
+  if (covers.editing && !event.ctrlKey && !event.altKey && !isTyping(event.target) && !document.querySelector(':popover-open')) {
+    if (event.key === 'Escape' && host.shortcut(event)) return;
+    if (covers.key(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+  }
   if (presenting() && presentKey(event)) return;
   // While a file is still being read, or can't be, there is no page to present. The way back stays.
   if (!doc && host.isFullScreen() && ['Escape', 'F11'].includes(event.key)) blad.setFullScreen(false);
@@ -1278,6 +1388,8 @@ function onKey(event) {
   let run;
   if (event.ctrlKey && !event.altKey) {
     run = withCtrl[key];
+    // In a field or text box the selection is what is being typed. Ctrl+C stays the browser's own.
+    if (key === 'c' && event.shiftKey && !typing) run = copyWithSource;
     // PDF.js handles its own undo while a tool is active; page changes are ours.
     if (key === 'z' && !event.shiftKey && !typing && (tools.current === 'select' || !editState.hasSomethingToUndo)) run = undo;
     if ((key === 'y' || (key === 'z' && event.shiftKey)) && !typing && (tools.current === 'select' || !editState.hasSomethingToRedo)) run = redo;
@@ -1291,6 +1403,7 @@ function onKey(event) {
       F11: () => blad.setFullScreen(!presenting()),
     }[key];
     if (!run && !typing && !event.shiftKey && !event.repeat && !pointerHeld && !quiz.running && plain[key] && !document.activeElement?.closest?.('[popover]')) run = () => tools.use(plain[key]);
+    if (key === 'c' && !typing && !event.shiftKey && !event.repeat && !pointerHeld && !quiz.running && !presenting() && !document.activeElement?.closest?.('[popover]')) run = coverAnswers;
   }
   // With an image or a stamp in hand PDF.js would ask for a file of its own. Space is for scrolling.
   if (!run && ['image', 'stamp'].includes(tools.current) && !typing && container.contains(event.target) && (key === ' ' || (key === 'Enter' && !uiManager?.isEnterHandled))) event.stopPropagation();
@@ -1315,6 +1428,7 @@ function present(on) {
   if (!doc || on === presenting()) return;
   document.body.classList.toggle('presenting', on);
   if (on) {
+    covers.stop();
     before = { ...viewNow(), scroll: pdfViewer.scrollMode };
     tools.use('select');
     pdfViewer.spreadMode = SpreadMode.NONE;
@@ -1371,6 +1485,27 @@ function applySettings(next) {
   sizeRail(settings.railWidth);
 }
 
+/**
+ * The find bar doesn't match quite like the search of a folder. Then it would go on to another page, or say
+ * that the words are nowhere. Stay on the page of the result instead.
+ */
+let keeping;
+function keepOnPage(page, words) {
+  eventBus.off('updatefindcontrolstate', keeping);
+  keeping = ({ rawQuery, state }) => {
+    if (rawQuery !== words || state === 3) return; // Still looking.
+    eventBus.off('updatefindcontrolstate', keeping);
+    if (findController.selected.pageIdx === page - 1) return;
+    // PDF.js turns to its own match right after telling this.
+    setTimeout(() => {
+      if (gone) return;
+      findBar.close();
+      pdfViewer.currentPageNumber = page;
+    });
+  };
+  eventBus.on('updatefindcontrolstate', keeping);
+}
+
 const api = {
   save,
   finishMark,
@@ -1381,11 +1516,22 @@ const api = {
     reading?.stop();
     quiz.stop();
     summary.close();
+    covers.clear();
     rail.destroy();
     pdfViewer.setDocument(null);
     task?.destroy();
   },
   rememberView,
+  /** Go to a page that a search of a folder found, with the words marked there. */
+  async showFound({ page, text, wholeWords }) {
+    if (!(await loaded) || gone || !host.isActive()) return;
+    container.focus({ preventScroll: true }); // Takes the keys from the home screen.
+    const at = Math.min(page, doc.numPages);
+    pdfViewer.currentPageNumber = at;
+    findBar.search(text, wholeWords);
+    // With unsaved changes the words may have moved, and the find bar is right to go after them.
+    if (!dirty) keepOnPage(at, text);
+  },
   /** The user is done with this document, saved or not. If it never opened, a copy from before a crash stays. */
   forget: () => doc && safety.stop(),
   onSettings: applySettings,
@@ -1413,7 +1559,7 @@ const api = {
   onKey,
 };
 // For the automated tests.
-window.viewer = { api, pdfViewer, eventBus, tools, rail, quiz, changePages: (sources) => rebuild(sources, { done: 'Changed' }), get doc() { return doc; }, get dirty() { return dirty; }, currentBytes };
+window.viewer = { api, pdfViewer, eventBus, tools, rail, quiz, covers, changePages: (sources) => rebuild(sources, { done: 'Changed' }), get doc() { return doc; }, get dirty() { return dirty; }, currentBytes };
 
 applySettings(settings);
 // In a narrow window the rail lies over the page, so it only opens when asked for.
@@ -1440,6 +1586,7 @@ try {
     if (!gone) host.close();
   } else {
     $('state').hidden = true;
+    await covers.load(doc.numPages);
     for (const part of controls) part.inert = false;
     if (host.isActive()) api.onShow();
     setDirty(false);
@@ -1448,8 +1595,10 @@ try {
     rememberView();
     // Opened while the window was in full screen already.
     if (host.isActive() && host.isFullScreen()) present(true);
+    arrive(true);
   }
 } catch (error) {
+  arrive(false);
   console.error(error);
   document.body.classList.add('failed');
   $('state').replaceChildren(

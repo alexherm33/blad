@@ -5,7 +5,7 @@ const PENDING = 3;
 
 export class FindBar {
   /** `findScans()` tells whether pages were left out because they are pictures. */
-  constructor({ root, eventBus, onClose, findScans, onScans }) {
+  constructor({ root, eventBus, onClose, findScans, onScans, onFolder }) {
     this.root = root;
     this.eventBus = eventBus;
     this.onClose = onClose;
@@ -13,6 +13,7 @@ export class FindBar {
     this.scans = root.querySelector('.scan-hint');
     this.scans.querySelector('button').addEventListener('click', onScans);
     this.input = root.querySelector('input[type=search]');
+    root.querySelector('.folder-link').addEventListener('click', () => onFolder(this.input.value));
     this.count = root.querySelector('output');
     this.options = root.querySelectorAll('input[type=checkbox]');
     for (const [name, back] of [['up', true], ['down', false]]) {
@@ -47,6 +48,20 @@ export class FindBar {
     this.input.focus();
     this.input.select();
     if (this.input.value) this.#send('');
+  }
+
+  /** Look for these words from the page on screen, as if they were typed anew. */
+  search(words, wholeWords) {
+    const [matchCase, whole] = this.options;
+    matchCase.checked = false;
+    whole.checked = wholeWords;
+    this.root.hidden = false;
+    this.input.value = '';
+    this.#send(''); // Forgets the last match, or it would go on to the one after it.
+    this.input.value = words;
+    this.input.focus();
+    this.input.select();
+    this.#send('');
   }
 
   close() {

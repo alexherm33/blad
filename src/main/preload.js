@@ -7,6 +7,9 @@ const listen = (channel) => (callback) => ipcRenderer.on(channel, (_event, ...ar
 contextBridge.exposeInMainWorld('blad', {
   pickFiles: call('files:pick'),
   readFile: call('files:read'),
+  pickFolder: call('folder:pick'),
+  listFolder: call('folder:list'),
+  readFromFolder: call('folder:read'),
   pathOf: (file) => webUtils.getPathForFile(file),
   save: call('files:save'),
   saveAs: call('files:save-as'),
@@ -15,6 +18,8 @@ contextBridge.exposeInMainWorld('blad', {
   forgetRecent: call('recents:forget'),
   clearRecents: call('recents:clear'),
   rememberView: call('recents:view'),
+  getCovers: call('covers:get'),
+  setCovers: call('covers:set'),
   writeRecovery: call('recovery:write'),
   removeRecovery: call('recovery:remove'),
   listRecovery: call('recovery:list'),

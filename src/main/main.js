@@ -5,6 +5,8 @@ const childProcess = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pdfPathsFromArgv, readPdf, writeAtomic, explain, JsonStore } = require('./files.js');
+const { findCovers, keepCovers } = require('./covers.js');
+const { listFolder, readInFolder } = require('./folder.js');
 const { RecoveryStore } = require('./recovery.js');
 const { usableBounds } = require('./bounds.js');
 const { FocusTimer, timerNews } = require('./timer.js');
@@ -66,6 +68,7 @@ let closeConfirmed = false;
 let queuedPaths = [];
 let settings;
 let recents;
+let covers;
 let recovery;
 let timer;
 let updater;
@@ -113,6 +116,8 @@ async function start() {
     scanLanguages: null,
     colourNames: {},
     summaryOrder: 'page',
+    paper: 'lined',
+    searchFolder: null,
     timer: null,
     autoUpdate: true,
     reopen: null,
@@ -122,6 +127,8 @@ async function start() {
   recovery = new RecoveryStore(path.join(userData, 'recovery'));
   recents = await new JsonStore(path.join(userData, 'recents.json'), { files: [] }).load();
   if (!Array.isArray(recents.data.files)) recents.data.files = [];
+  covers = await new JsonStore(path.join(userData, 'covers.json'), { files: [] }).load();
+  if (!Array.isArray(covers.data.files)) covers.data.files = [];
   nativeTheme.themeSource = theme().scheme ?? 'system';
 
   protocol.handle('app', serve);
@@ -281,7 +288,7 @@ function showThemeInTitleBar() {
 nativeTheme.on('updated', showThemeInTitleBar);
 
 app.on('window-all-closed', async () => {
-  await Promise.all([settings?.flush(), recents?.flush()]);
+  await Promise.all([settings?.flush(), recents?.flush(), covers?.flush()]);
   app.quit();
 });
 
@@ -388,6 +395,22 @@ handle('files:save-as', async ({ name, dir, data, kind = 'pdf', source, taken = 
   }
 });
 
+/* Search a folder. The window only gets what is in the folder that the user picked. */
+handle('folder:pick', async () => {
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Choose a folder to search',
+    buttonLabel: 'Choose folder',
+    defaultPath: settings.data.searchFolder ?? undefined,
+    properties: ['openDirectory'],
+  });
+  if (result.canceled || !result.filePaths[0]) return null;
+  settings.data.searchFolder = result.filePaths[0];
+  settings.changed();
+  return result.filePaths[0];
+});
+handle('folder:list', () => (settings.data.searchFolder ? listFolder(settings.data.searchFolder) : null));
+handle('folder:read', (file) => readInFolder(settings.data.searchFolder, file));
+
 handle('files:show', (file) => {
   if (isWritable(file)) shell.showItemInFolder(file);
 });
@@ -421,6 +444,16 @@ handle('recents:view', (file, { page, pages, scale }) => {
   recents.changed();
 });
 
+/* Where the answers are covered, per file. Kept apart from the recent files, so clearing that list leaves them. */
+handle('covers:get', (file) => {
+  const found = findCovers(covers.data.files, file);
+  if (found) covers.changed(); // Now the one used last.
+  return found;
+});
+handle('covers:set', (file, kept) => {
+  if (keepCovers(covers.data.files, file, kept)) covers.changed();
+});
+
 /* Copies of unsaved work */
 handle('recovery:write', (copy) => recovery.write(copy));
 handle('recovery:remove', (id) => recovery.remove(id));
@@ -432,11 +465,13 @@ handle('recovery:read', async (id) => {
   return copy;
 });
 
-const PUBLIC_SETTINGS = ['theme', 'movingBackground', 'darkPages', 'rail', 'railWidth', 'splitAt', 'defaultZoom', 'stamps', 'scanLanguages', 'colourNames', 'summaryOrder', 'autoUpdate'];
-handle('settings:get', () => Object.fromEntries(PUBLIC_SETTINGS.map((key) => [key, settings.data[key]])));
+const PUBLIC_SETTINGS = ['theme', 'movingBackground', 'darkPages', 'rail', 'railWidth', 'splitAt', 'defaultZoom', 'stamps', 'scanLanguages', 'colourNames', 'summaryOrder', 'autoUpdate', 'paper'];
+// The folder to search is only told to the window. Picking it is the one way to change it.
+handle('settings:get', () => Object.fromEntries([...PUBLIC_SETTINGS, 'searchFolder'].map((key) => [key, settings.data[key]])));
 handle('settings:set', (changes) => {
   // The divider's place is a share of the window.
   if ('splitAt' in changes && !(changes.splitAt > 0 && changes.splitAt < 1)) delete changes.splitAt;
+  if ('paper' in changes && !['lined', 'squared'].includes(changes.paper)) delete changes.paper;
   for (const key of PUBLIC_SETTINGS) if (key in changes) settings.data[key] = changes[key];
   if ('theme' in changes) {
     nativeTheme.themeSource = theme().scheme ?? 'system';
@@ -468,7 +503,7 @@ handle('update:check', () => updater.check({ byHand: true }));
 handle('update:install', async (paths) => {
   // Written down first: the installer ends Blad soon after it starts.
   settings.data.reopen = await savedFiles(paths);
-  await settings.flush();
+  await Promise.all([settings.flush(), covers.flush()]);
   const result = await updater.install();
   if (!result.ok) {
     settings.data.reopen = null;

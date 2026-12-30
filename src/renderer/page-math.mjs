@@ -57,3 +57,42 @@ export function orderToPageInfo(order) {
 }
 
 export const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** 1 → a, 26 → z, 27 → aa. */
+const letters = (number) => (number > 26 ? letters(Math.floor((number - 1) / 26)) : '') + String.fromCharCode(97 + ((number - 1) % 26));
+
+/** The printed page numbers once `count` pages are put in after page `after`: 12a and 12b follow 12. */
+export function addedLabels(labels, after, count) {
+  const before = labels[after];
+  const taken = new Set(labels);
+  let number = 0;
+  const added = Array.from({ length: count }, () => {
+    if (!before) return '';
+    let label;
+    do label = before + letters(++number);
+    while (taken.has(label));
+    return label;
+  });
+  return labels.toSpliced(after + 1, 0, ...added);
+}
+
+/** Printed page numbers as the ranges of a PDF’s /PageLabels: [first page, { S, P, St }]. */
+export function labelRanges(labels) {
+  const ranges = [];
+  let run = null;
+  for (const [index, label] of labels.entries()) {
+    // Zeros in front belong to the prefix, or “007” would become “7”.
+    const [, prefix, digits] = /^([\s\S]*?)([1-9]\d*)$/.exec(label) ?? [];
+    const number = Number(digits);
+    if (!Number.isSafeInteger(number)) {
+      run = null;
+      ranges.push([index, label ? { P: label } : {}]);
+    } else if (run?.prefix === prefix && run.number + 1 === number) {
+      run.number = number;
+    } else {
+      run = { prefix, number };
+      ranges.push([index, { S: 'D', ...(prefix && { P: prefix }), St: number }]);
+    }
+  }
+  return ranges;
+}

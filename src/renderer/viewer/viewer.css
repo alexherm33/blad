@@ -105,11 +105,15 @@ body { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
 .sheets li:hover { background: var(--hover); }
 .sheets li.selected { background: var(--accent-wash); }
 .sheets li:focus-visible { outline-offset: -2px; }
-.sheets .stamp { grid-column: 1; grid-row: 1; justify-self: center; color: var(--ink-soft); font-size: 14px; }
+.sheets .stamp { grid-column: 1; grid-row: 1; justify-self: center; max-width: 40px; color: var(--ink-soft); font-size: 14px; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
 .sheets li.current .stamp { color: var(--ink); font-weight: 700; }
 .paper { grid-column: 2; grid-row: 1; justify-self: center; width: min(100%, 132px * var(--fit, 1)); max-width: 132px; aspect-ratio: var(--aspect); background: #fff; box-shadow: 0 0 0 1px var(--line-strong), 0 2px 5px var(--shade); }
 .sheets li.current .paper { box-shadow: 0 0 0 2px var(--accent), 0 2px 5px var(--shade); }
 .paper canvas { display: block; width: 100%; height: 100%; }
+.paper.waiting canvas { visibility: hidden; }
+/* The closed boxes of “Cover the answers”, a pixel wider so that no edge of a letter peeps out. */
+.paper-boxes { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.paper-boxes div { position: absolute; background: var(--cover); box-shadow: 0 0 0 1px var(--cover); forced-color-adjust: none; }
 /* Punch holes, on the side where the binder holds the sheet. */
 .paper { position: relative; }
 .paper::before, .paper::after { content: ""; position: absolute; left: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--panel); box-shadow: inset 0 1px 1px var(--shade); }
@@ -182,6 +186,20 @@ body[data-tool="draw"] .annotationEditorLayer .inkEditor:not(.selectedEditor, .r
 }
 /* Alternative text needs an AI model in PDF.js; without one the button does nothing. */
 .editToolbar .altText { display: none !important; }
+/* PDF.js draws its own buttons as a mask over the whole button. This one has an icon instead. The selectors are
+   long to win from PDF.js’s own. */
+.textLayer .editToolbar .buttons button.basic.copyButton { display: grid; place-items: center; color: var(--editor-toolbar-fg-color); }
+.textLayer .editToolbar .buttons button.basic.copyButton::before { display: none; }
+.textLayer .editToolbar .buttons button.basic.copyButton:hover { color: var(--editor-toolbar-hover-fg-color); }
+.copyButton .icon { width: 18px; height: 18px; }
+/* The hidden name of the button before it would lie over this one and take its clicks. */
+.editToolbar .visuallyHidden { pointer-events: none; }
+
+/* The paper of a note page, small. It is white in every theme, like the page. */
+.paper-tiles { display: flex; justify-content: center; gap: 24px; margin-top: 4px; padding: 4px; }
+.paper-mini { display: block; width: 112px; height: 158px; border-radius: 2px; background-color: #fff; }
+.paper-mini.lined { background-image: linear-gradient(90deg, transparent 17px, #a3b8d1 17px 18px, transparent 18px), repeating-linear-gradient(transparent 0 9px, #a3b8d1 9px 10px); background-position: 0 0, 0 16px; background-repeat: no-repeat, repeat-y; background-size: 100% 100%, 100% 10px; }
+.paper-mini.squared { background-image: linear-gradient(90deg, #a3b8d1 1px, transparent 1px), linear-gradient(#a3b8d1 1px, transparent 1px); background-size: 8px 8px; background-position: -1px -2px; }
 
 /* ---------- find ---------- */
 
@@ -191,6 +209,9 @@ body[data-tool="draw"] .annotationEditorLayer .inkEditor:not(.selectedEditor, .r
 .findbar .check { grid-row: 2; }
 .findbar .check:nth-of-type(1) { grid-column: 1; }
 .findbar .check:nth-of-type(2) { grid-column: 1; justify-self: end; }
+.findbar .folder-link { grid-column: 2 / -1; grid-row: 2; justify-self: end; min-width: 0; height: auto; min-height: 28px; padding: 0 4px; color: var(--accent); font-size: var(--text-s); white-space: nowrap; }
+/* A match that is scrolled to stays clear of the find bar. */
+#container .textLayer .highlight.selected { scroll-margin-top: 110px; }
 .scan-hint { grid-column: 1 / -1; grid-row: 3; margin: 4px 0 0; padding: 8px 4px 0; max-width: 390px; border-top: 1px solid var(--line); color: var(--ink-soft); font-size: var(--text-s); }
 .findbar .scan-hint .link { display: inline; min-width: 0; height: auto; padding: 0; color: var(--accent); }
 .check { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; cursor: pointer; }
@@ -299,6 +320,47 @@ button.page-stamp:hover, button.page-stamp:focus-visible { outline: 2px solid #1
 .quizzing .toast { top: 14px; bottom: auto; }
 .quizzing .job { bottom: 128px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- cover the answers ---------- */
+
+.box-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; user-select: none; }
+.box { position: absolute; }
+.box-face { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 1px solid var(--cover-line); border-radius: 2px; background: repeating-linear-gradient(45deg, var(--cover) 0 7px, var(--cover-stripe) 7px 14px); cursor: pointer; pointer-events: auto; touch-action: none; }
+.box-face:hover { filter: brightness(0.94); }
+.box-face:focus-visible { outline: 2px solid var(--cover-line); outline-offset: 2px; }
+/* Open, only a thin line stays, and what is under it can be used as usual. */
+.box.open .box-face { border: 1px dashed var(--cover-line); background: none; pointer-events: none; filter: none; }
+.box-again, .box-remove { position: absolute; display: none; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--cover-line); border-radius: 50%; background: #fff; color: #1c2a24; box-shadow: 0 1px 4px rgb(28 42 36 / 0.3); cursor: pointer; pointer-events: auto; }
+.box-again { top: -11px; right: -11px; }
+.box-again .icon { width: 16px; height: 16px; }
+.box-remove .icon { width: 14px; height: 14px; }
+.box.open .box-again { display: grid; }
+.box-handle { display: none; position: absolute; width: 10px; height: 10px; border: 1px solid var(--cover-line); background: #fff; pointer-events: auto; touch-action: none; }
+.box-handle.nw { top: -7px; left: -7px; cursor: nwse-resize; }
+.box-handle.ne { top: -7px; right: -7px; cursor: nesw-resize; }
+.box-handle.sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
+.box-handle.se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+.box-remove { bottom: calc(100% + 6px); left: calc(50% - 11px); }
+.box.high .box-remove { top: calc(100% + 6px); bottom: auto; }
+/* The boxes that are shown on a dark page need a lighter line, and the covers are a little deeper. */
+.dark-pages .box-layer, .dark-pages .paper-boxes, .dark-pages .covers { --cover: #53705f; --cover-stripe: #486353; --cover-line: #9fd6bc; }
+
+/* While boxes are made, a press anywhere on a page is for them: not for text, links or fields. */
+.covering .pdfViewer .page::before { content: ''; position: absolute; inset: 0; z-index: 3; cursor: crosshair; touch-action: none; }
+.covering .pdfViewer { padding-bottom: 90px; }
+.covering .box-face { opacity: 0.85; cursor: move; }
+.covering .box.open .box-face { opacity: 1; pointer-events: auto; }
+.covering .box.open .box-again { display: none; }
+.covering .box.selected { z-index: 1; }
+.covering .box.selected .box-face { outline: 2px solid var(--cover-line); outline-offset: 1px; }
+.covering .box.selected .box-handle { display: block; }
+.covering .box.selected .box-remove { display: grid; }
+.covering .box.preview .box-face { border-style: dashed; }
+.covering .toast { top: 14px; bottom: auto; }
+.covering .job { bottom: 128px; }
+.covering-bar p { flex: 0 1 auto; }
+/* The test draws its own. */
+.quizzing .box-layer { display: none; }
 
 /* ---------- full screen ---------- */
 

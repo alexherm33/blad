@@ -50,7 +50,7 @@ export class Quiz {
     for (const { kind, order, ...mark } of marks) {
       const { page, text, shape } = mark;
       const id = `${page} ${text ? `${order} ${text}` : shape}`;
-      if (kind === 'highlight' && shape && !cards.has(id)) cards.set(id, { ...mark, shown: false, knew: null });
+      if ((kind === 'highlight' || kind === 'box') && shape && !cards.has(id)) cards.set(id, { ...mark, shown: false, knew: null });
     }
     this.#cards = [...cards.values()];
     if (!this.#cards.length) return false;

@@ -4,7 +4,7 @@ A PDF reader for Windows without ads, accounts or tracking. The only thing Blad 
 
 ## Install
 
-Download `Blad-Setup-1.7.0.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. After that Blad keeps itself up to date (see [Updates](#updates)). A version without that, older than 1.7.0, is updated by closing Blad and running the new installer. Your settings, recent files and signatures stay.
+Download `Blad-Setup-1.8.0.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. After that Blad keeps itself up to date (see [Updates](#updates)). A version without that, older than 1.7.0, is updated by closing Blad and running the new installer. Your settings, recent files and signatures stay.
 
 The installer is not signed with a paid certificate, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
@@ -15,6 +15,7 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 | | |
 |---|---|
 | Read | Tabs, search, bookmarks, links, zoom, two pages side by side, full screen, dark pages. Reopens a file where you left off. |
+| Search a folder | Finds a word in all PDFs of a folder, such as your course notes, and opens the right page. |
 | Side by side | Two PDFs next to each other, each with its own tools and page. |
 | Mark up | Highlight, underline and strike out text. Draw by hand or with lines, arrows and boxes. Type on the page, add images, attach notes to marks. |
 | Stamp | Approved, Paid, Received, Draft, Copy, Confidential or your own words, with today's date if you like. |
@@ -22,9 +23,12 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 | Recover | Offers unsaved work back after a crash or power cut. |
 | Fill in and sign | Form fields, including sums the form works out itself. Draw, type or photograph a signature. |
 | Pages | Turn, move, delete, add, copy to a new PDF. Combine PDFs and images. Page changes can be undone. |
+| Note pages | Add a lined or squared page next to a slide to write or draw on. |
+| Copy with source | Copies the selected text as one paragraph, with the file name and page number. |
 | Print | All pages or a range, with your marks. |
 | Study summary | Everything you highlighted and noted on one sheet, with page numbers. Save it as a PDF or copy it into Word. |
 | Test yourself | Covers the words you highlighted, so you can check whether you know them. |
+| Cover the answers | Drag boxes over solutions or the labels in a diagram, and click one to see what is under it. Also on scans and pictures. |
 | Focus timer | Work in rounds of 25 minutes with breaks in between, like the Pomodoro technique. |
 | Themes | Light, Dark, Old paper, Black, and six with a picture behind the window: Nebula, Earth, Mountains, Northern lights, Deep sea and Sunrise. |
 
@@ -35,6 +39,22 @@ Marks are saved as standard PDF annotations, so other readers show them and you 
 Choose **View > Side by side…** or press **F8**, and pick the PDF for the right half. Click in a half to work in it: the line at the top shows which one your keys are for, and saving, printing and testing yourself are about that one. **F6** moves to the other half. A third tab takes the place of the half you are in.
 
 Drag the bar in the middle to give one half more room, or double-click it for equal halves. **View > Swap sides** exchanges them, and **View > Side by side** goes back to one. In a window that is too narrow for two, Blad shows the one you are in until there is room again.
+
+### Search a folder
+
+Click **Search a folder** on the home screen, or press **Ctrl+Shift+F**, and choose the folder with your PDFs. Blad looks in the folders inside it too, and remembers your choice. Type a word: for every file you get the pages that have it, with the words around it. Click one to open that page. Capitals and accents don't matter, so “cafe” also finds “café”. The find bar has a **Search a folder** link that takes your words along.
+
+Scans are only searched once their text has been read (**More > Make scans searchable**, then save). Files with a password and files that OneDrive keeps only online are left out, and Blad lists them under the results. Nothing leaves your computer, and no copy of the text is kept on disk: Blad remembers it in memory until you close it.
+
+### Copy with source
+
+Select a sentence and click the third button under it, press **Ctrl+Shift+C**, or choose **More > Copy with source**. The clipboard gets `“the sentence” (Biology chapter 3.pdf, p. 12)`: lines are joined, words split at the end of a line are whole again, and the page number is the one printed on the page if the PDF has those. **Ctrl+C** still copies the text as it is.
+
+### Note pages
+
+Choose **More > Add a note page…**, or find it next to **Add a blank page** at the left. Pick **Lined** or **Squared**, and the page comes after the current one, as large as that page. The lines are part of the page, so they print too. Write on it with the text or draw tool.
+
+To have the slide and your notes next to each other, choose **View > Two pages wide**.
 
 ### Study summary
 
@@ -49,6 +69,14 @@ Highlight what matters while you read. Then open **Notes** at the left and choos
 Next to **Study summary** is **Test yourself**. Every highlight is covered with its own colour. Try to recall the words, then press **Space** to see them, and **→** if you knew them or **←** if you didn't. You can also click any cover you like. At the end you can practise only the ones you missed.
 
 If you use several colours, the round buttons in the bar choose which ones are covered. The test starts at the page you are on, stops with **Esc**, and never changes your PDF.
+
+### Cover the answers
+
+Choose **More > Cover the answers**, or press **C**, and drag a box over everything you want to work out yourself. Click a box to move it or drag its corners; the small × or **Delete** removes it. Press **Done** or **Esc** when you are ready.
+
+A click on a box shows what is under it, and the round button at its corner covers it again. **More > Cover all again** closes them all. Closed boxes cover the page previews too. While a box is closed, the words, links and fields under it can't be copied or reached with **Tab**. (Copying the whole document with **Ctrl+A** and **Ctrl+C** can still include them.) **Test yourself** asks for the boxes too.
+
+Blad keeps the boxes on this computer only. They are not part of the PDF, so they are never printed and don’t come along when you send the file or open it on another computer.
 
 ### Focus timer
 

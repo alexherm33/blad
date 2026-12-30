@@ -1,6 +1,7 @@
 import { ask, el, isTyping } from './dom.js';
 import { fillIcons, icon } from './icons.js';
 import { arrangeFiles } from './combine.js';
+import { folderSearch } from './folder-dialog.js';
 import { fraction, watchDivider } from './divider.js';
 import { chooseTheme, miniature, themeName, wear } from './themes.js';
 import { moveScene } from './scenes.js';
@@ -33,6 +34,7 @@ function createTab(file, { show = true, at = tabs.length } = {}) {
   const name = el('button', { type: 'button', class: 'tab-name', role: 'tab' });
   const close = el('button', { type: 'button', class: 'tab-close' }, icon('close'));
   const tab = { file, frame, name, close, dirty: false, api: null, element: el('div', { class: 'tab', role: 'presentation' }, name, close) };
+  tab.arrived = new Promise((resolve) => (tab.arrive = resolve)); // When the frame can be asked things.
   name.addEventListener('click', () => {
     choose(tab);
     giveKeys(); // Also for the tab that was active already.
@@ -442,6 +444,27 @@ async function askPassword(name, wrong) {
   return answer ? input.value : null;
 }
 
+/* ---------- search a folder ---------- */
+
+const openSearch = folderSearch({ blad, open: openFound, closed: () => giveKeys() });
+
+/** `words` come from the find bar of a document. */
+function searchFolder(words) {
+  if (document.querySelector('dialog[open]')) return;
+  // The window has nothing to show over one page on the whole screen.
+  if (document.body.classList.contains('fullscreen')) blad.setFullScreen(false);
+  openSearch(words);
+}
+
+/** Open the file of a result like any other file, and show the words there. */
+async function openFound({ path, ...found }) {
+  await openPaths([path]);
+  const tab = tabs.find((other) => other.file.path?.toLowerCase() === path.toLowerCase());
+  if (!tab) return giveKeys(); // It could not be opened, and the user was told.
+  await tab.arrived;
+  await tab.api.showFound(found);
+}
+
 /* ---------- home ---------- */
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -490,6 +513,7 @@ $('tabs').addEventListener('wheel', ({ deltaX, deltaY }) => ($('tabs').scrollLef
 $('new-tab').addEventListener('click', openPicker);
 $('open').addEventListener('click', openPicker);
 $('combine').addEventListener('click', combine);
+$('search-folder').addEventListener('click', () => searchFolder());
 $('default-app').addEventListener('click', () => blad.openDefaultApps());
 $('clear-recents').addEventListener('click', async () => {
   await blad.clearRecents();
@@ -579,7 +603,8 @@ function shortcut(event) {
   const ctrl = event.ctrlKey && !event.altKey;
   if (!ctrl) return false;
   const key = event.key.toLowerCase();
-  if (key === 'o' || key === 't') openPicker();
+  if (key === 'f' && event.shiftKey) searchFolder();
+  else if (key === 'o' || key === 't') openPicker();
   else if (key === 'w' || key === 'f4') active && closeTab(active);
   else if (key === 'tab' || key === 'pagedown' || key === 'pageup') cycle(key === 'pageup' || event.shiftKey ? -1 : 1);
   else if (/^[1-9]$/.test(key) && event.shiftKey) return false;
@@ -685,6 +710,7 @@ window.connectViewer = (frameWindow) => {
     otherPaths: ({ unsaved = false } = {}) => tabs.filter((other) => other !== tab && other.file.path && (!unsaved || other.dirty)).map((other) => other.file.path),
     ready(api) {
       tab.api = api;
+      tab.arrive();
       tab.file.data = null; // The frame has its own copy now.
       if (active === tab) api.onShow();
     },
@@ -698,6 +724,7 @@ window.connectViewer = (frameWindow) => {
     openBytes: (name, data, password) => createTab({ name, path: null, data, password, unsaved: true }),
     openDropped,
     openPicker,
+    searchFolder,
     pickFiles,
     shortcut,
     changeSettings,

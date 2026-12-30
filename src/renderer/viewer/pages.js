@@ -1,5 +1,6 @@
 // Everything that changes which pages a PDF has. PDF.js rebuilds the document
 // (forms, bookmarks and tags included); pdf-lib turns pages and makes blank ones.
+import { addedLabels, labelRanges } from '../page-math.mjs';
 import { openPdf, pdfjs } from './pdf.js';
 
 let pdfLib;
@@ -34,6 +35,33 @@ export async function blankPdf(width = 595.28, height = 841.89) {
   const { PDFDocument } = await loadPdfLib();
   const doc = await PDFDocument.create();
   doc.addPage([width, height]);
+  return doc.save();
+}
+
+const MM = 72 / 25.4;
+
+/** A page to write on: lined as in an exercise book, or squared. */
+export async function notePdf(width, height, paper) {
+  const { PDFDocument, pushGraphicsState, popGraphicsState, setLineWidth, setStrokingRgbColor, moveTo, lineTo, stroke } = await loadPdfLib();
+  const doc = await PDFDocument.create();
+  const short = Math.min(width, height);
+  // On a very small or very large page, such as a poster, A4 spacing would look nothing like paper.
+  const size = short < 300 || short > 1200 ? short / 595.28 : 1;
+  const across = (y) => [moveTo(0, y), lineTo(width, y)];
+  const down = (x) => [moveTo(x, 0), lineTo(x, height)];
+  const lines = [];
+  if (paper === 'squared') {
+    const step = 5 * MM * size;
+    // What doesn't fit is shared by opposite edges.
+    for (let x = (width % step) / 2; x <= width; x += step) lines.push(...down(x));
+    for (let y = (height % step) / 2; y <= height; y += step) lines.push(...across(y));
+  } else {
+    const step = 8 * MM * size;
+    for (let y = height - 25 * MM * size; y > step / 2; y -= step) lines.push(...across(y));
+    lines.push(...down(22 * MM * size));
+  }
+  // Drawn into the page itself, so there is nothing to select, find or move.
+  doc.addPage([width, height]).pushOperators(pushGraphicsState(), setStrokingRgbColor(0.64, 0.72, 0.82), setLineWidth(0.5 * size), ...lines, stroke(), popGraphicsState());
   return doc.save();
 }
 
@@ -78,6 +106,14 @@ export const turnPages = (bytes, pages, angle, protection) =>
       const page = doc.getPage(index);
       page.setRotation(degrees((((page.getRotation().angle + angle) % 360) + 360) % 360));
     }
+  });
+
+/** Write the printed page numbers again after pages were put in after page `after`: PDF.js leaves them out then. */
+export const addPageLabels = (bytes, labels, after, protection) =>
+  rewrite(bytes, protection, (doc, { PDFName, PDFHexString }) => {
+    const all = addedLabels(labels, after, doc.getPageCount() - labels.length);
+    const nums = labelRanges(all).flatMap(([index, { S, P, St }]) => [index, doc.context.obj({ ...(S && { S }), ...(P && { P: PDFHexString.fromText(P) }), ...(St && { St }) })]);
+    doc.catalog.set(PDFName.of('PageLabels'), doc.context.register(doc.context.obj({ Nums: nums })));
   });
 
 /** Put the words read from scans on their pages, invisibly, right where they are in the picture. */

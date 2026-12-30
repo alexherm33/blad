@@ -7,10 +7,12 @@ const at = (folder) => new URL(`/pdfjs/${folder}/`, location.href).href;
 export { pdfjs };
 export const WASM_URL = at('wasm');
 
-export function openPdf(bytes, { password } = {}) {
+/** `worker` is shared by whoever reads many files one after another. */
+export function openPdf(bytes, { password, worker } = {}) {
   return pdfjs.getDocument({
     data: new Uint8Array(bytes),
     password,
+    worker,
     cMapUrl: at('cmaps'),
     cMapPacked: true,
     standardFontDataUrl: at('standard_fonts'),

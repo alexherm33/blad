@@ -187,7 +187,9 @@ export class Tools {
   #pressed = false;
   #outdated = false;
 
-  constructor({ buttons, strip, eventBus, pdfViewer, blad, stamps, onError }) {
+  constructor({ buttons, strip, eventBus, pdfViewer, blad, stamps, onError, onBar, onUse }) {
+    /** Whatever else is going on gives way to a tool. */
+    this.onUse = onUse;
     this.buttons = buttons;
     this.strip = strip;
     this.eventBus = eventBus;
@@ -196,6 +198,8 @@ export class Tools {
     /** Stamps with the user's own words: { list(), keep(list) }. */
     this.stamps = stamps;
     this.onError = onError;
+    /** Called with the bar under selected text before it is seen. */
+    this.onBar = onBar;
     this.chooser = el('input', { type: 'file', accept: [...pdfjs.SupportedImageMimeTypes].join(','), hidden: true });
     this.chooser.addEventListener('change', () => this.#placeImage(this.chooser.files[0]));
     document.body.append(this.chooser);
@@ -267,6 +271,7 @@ export class Tools {
 
   /** Takes a tool, or straight away one of its kinds. Asking for what is already active puts it down. */
   use(name) {
+    this.onUse?.();
     if (name === 'image') return this.chooser.click();
     const tool = TOOL_OF[name] ?? name;
     if (tool === this.current) {
@@ -295,7 +300,12 @@ export class Tools {
     // PDF.js asks this to hang its two buttons under the selected text. When that runs on, they belong on the last page.
     ui.getSelectionBoxes = (textLayer) => {
       const last = parts().at(-1);
-      if (last && last.textLayer !== textLayer) queueMicrotask(() => last.textLayer.append(...textLayer.querySelectorAll(':scope > .editToolbar')));
+      if (last) queueMicrotask(() => {
+        const bar = textLayer.querySelector(':scope > .editToolbar');
+        if (!bar) return;
+        this.onBar(bar);
+        if (last.textLayer !== textLayer) last.textLayer.append(bar);
+      });
       return last?.boxes ?? null;
     };
     ui.highlightSelection = (methodOfCreation = '', comment = false) => {

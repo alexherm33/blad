@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
+import { PDFDocument, PDFHexString, PDFName } from '@cantoo/pdf-lib';
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { launch } from './app.mjs';
-import { PNG } from './fixtures.mjs';
-import { chapters, inspect, save, scribble, settled, titles, until } from './helpers.mjs';
+import { PNG, report } from './fixtures.mjs';
+import { chapters, inspect, openWith, save, scribble, settled, titles, until } from './helpers.mjs';
 
 let t, frame;
 const count = (number) => until(frame, `${number} pages`, (wanted) => viewer.doc.numPages === wanted && !document.body.classList.contains('busy'), number);
@@ -121,6 +123,110 @@ test('the last page can’t be deleted', async () => {
   await t.page.keyboard.press('Delete');
   await until(copy, 'an explanation', () => /at least one page/.test(document.querySelector('#toast').textContent));
   assert.equal(await copy.evaluate(() => viewer.doc.numPages), 2);
+});
+
+/** report.pdf with page numbers of its own: i, ii, 12, 13, … */
+async function numbered(pages, nums, password) {
+  const doc = await PDFDocument.load(await report(pages));
+  // An object of its own, so that it can be read back when the file is encrypted.
+  doc.catalog.set(PDFName.of('PageLabels'), doc.context.register(doc.context.obj({ Nums: nums })));
+  if (password) doc.encrypt({ userPassword: password, ownerPassword: password, permissions: { modifying: true, documentAssembly: true } });
+  return doc.save();
+}
+async function labelsIn(file, password) {
+  const task = pdfjs.getDocument({ data: new Uint8Array(await fs.readFile(file)), password, verbosity: 0 });
+  const found = await (await task.promise).getPageLabels();
+  await task.destroy();
+  return found;
+}
+
+test('printed page numbers stay when pages are added', async () => {
+  await fs.writeFile(t.doc('numbered.pdf'), await numbered(5, [0, { S: 'r' }, 2, { S: 'D', St: 12 }]));
+  await openWith(t, 'numbered.pdf');
+  const view = await t.frame();
+  const labels = () => view.evaluate(() => viewer.doc.getPageLabels());
+  const has = (number) => until(view, `${number} pages`, (wanted) => viewer.doc.numPages === wanted && !document.body.classList.contains('busy'), number);
+  const stamps = () => view.locator('#sheets .stamp').allTextContents();
+  const addAfter = async (index, total) => {
+    await view.click(`#sheets li[data-index="${index}"]`);
+    await view.click('#put-in');
+    await view.click('.menu:popover-open button:has-text("Add a blank page")');
+    await has(total);
+  };
+  await addAfter(2, 6);
+  const now = ['i', 'ii', '12', '12a', '13', '14'];
+  assert.deepEqual(await labels(), now);
+  assert.deepEqual(await stamps(), now);
+  assert.equal(await view.inputValue('#page'), '12a');
+  assert.equal(await view.textContent('#sheet-tally'), 'Page 12a');
+  await view.fill('#page', '13');
+  await view.press('#page', 'Enter');
+  assert.equal(await view.evaluate(() => viewer.pdfViewer.currentPageNumber), 5);
+  await t.page.keyboard.press('Control+z');
+  await has(5);
+  assert.deepEqual(await stamps(), ['i', 'ii', '12', '13', '14']);
+  await t.page.keyboard.press('Control+y');
+  await has(6);
+  assert.deepEqual(await labels(), now);
+
+  // Another PDF after the last page: its page gets a letter too.
+  await t.answer('open', [t.doc('form.pdf')]);
+  await view.click('#sheets li[data-index="5"]');
+  await view.click('#put-in');
+  await view.click('.menu:popover-open button:has-text("Add PDFs or images")');
+  await has(7);
+  assert.deepEqual((await labels()).slice(5), ['14', '14a']);
+
+  // Turning, deleting, reading scans, writing anew and copying keep them.
+  await view.click('#sheets li[data-index="0"]');
+  await view.click('#turn-right');
+  await until(view, 'the turn', () => /Turned/.test(document.querySelector('#toast').textContent) && !document.body.classList.contains('busy'));
+  const kept = [...now, '14a'];
+  assert.deepEqual(await labels(), kept);
+  const others = await view.evaluate(async () => {
+    const { addHiddenText } = await import('./pages.js');
+    const { openPdf } = await import('./pdf.js');
+    const read = async (bytes) => {
+      const task = openPdf(bytes);
+      const found = await (await task.promise).getPageLabels();
+      await task.destroy();
+      return found;
+    };
+    return [await read(await addHiddenText(await viewer.doc.getData(), [], null)), await read(await viewer.doc.extractPages([{ document: null }]))];
+  });
+  assert.deepEqual(others, [kept, kept]);
+  await view.click('#sheets li[data-index="0"]');
+  await t.page.keyboard.press('Delete');
+  await has(6);
+  assert.deepEqual(await labels(), kept.slice(1));
+  await view.click('#sheets li[data-index="0"]');
+  await t.page.keyboard.press('Alt+ArrowDown');
+  await until(view, 'the move', () => /moved/.test(document.querySelector('#toast').textContent) && !document.body.classList.contains('busy'));
+  const moved = ['12', 'ii', '12a', '13', '14', '14a'];
+  assert.deepEqual(await labels(), moved);
+  await save(t, view);
+  assert.deepEqual(await labelsIn(t.doc('numbered.pdf')), moved);
+  await view.click('#sheets li[data-index="2"]');
+  await view.click('#pull-out');
+  await t.page.waitForSelector('.tab.active.dirty:has-text("numbered, page")');
+  const copy = await t.frame();
+  assert.deepEqual(await copy.evaluate(() => viewer.doc.getPageLabels()), ['12a']);
+});
+
+test('a protected file keeps its numbers, in any letters, and its password', async () => {
+  await fs.writeFile(t.doc('sealed.pdf'), await numbered(3, [0, { S: 'D', P: PDFHexString.fromText('Прил-'), St: 7 }], 'letmein'));
+  await openWith(t, 'sealed.pdf');
+  await t.page.waitForTimeout(500);
+  const asking = await (await t.page.$('iframe.active')).contentFrame();
+  await asking.fill('dialog[open] input', 'letmein');
+  await t.page.keyboard.press('Enter');
+  const view = await t.frame();
+  await view.click('#put-in');
+  await view.click('.menu:popover-open button:has-text("Add a blank page")');
+  await until(view, '4 pages', () => viewer.doc.numPages === 4 && !document.body.classList.contains('busy'));
+  await save(t, view);
+  assert.deepEqual(await labelsIn(t.doc('sealed.pdf'), 'letmein'), ['Прил-7', 'Прил-7a', 'Прил-8', 'Прил-9']);
+  await assert.rejects(labelsIn(t.doc('sealed.pdf')), { name: 'PasswordException' });
 });
 
 test('nothing was logged as an error', () => assert.deepEqual(t.problems, []));

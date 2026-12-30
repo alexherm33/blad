@@ -1,3 +1,4 @@
+import { turnBox } from '../box-math.mjs';
 import { el } from '../dom.js';
 import { icon } from '../icons.js';
 import { isSameOrder, moveOrder, plural } from '../page-math.mjs';
@@ -24,6 +25,10 @@ export class Rail {
   #drop = null;
   #notesStale = true;
   #notesTimer = 0;
+  /** The closed boxes of “Cover the answers” by page, or null while it isn’t known which pages they are on. */
+  #boxes = null;
+  /** The printed page numbers, where the document has its own. */
+  #labels = null;
   /** The keys were for the list when its sheets were replaced. */
   #hadKeys = false;
   /** The last thing done was something in the list, so the selection is what the reader pointed at. */
@@ -74,12 +79,13 @@ export class Rail {
     return this.#selected.size ? [...this.#selected].sort((a, b) => a - b) : [this.#current];
   }
 
-  setDocument(doc, selected = []) {
+  setDocument(doc, selected = [], labels = null) {
     this.#abort.abort();
     this.#abort = new AbortController();
     this.#observer.disconnect();
     this.#queue = [];
     this.#doc = doc;
+    this.#labels = labels;
     this.#notesStale = true;
     this.#sheets = [];
     this.#selected = new Set(selected.filter((index) => index < (doc?.numPages ?? 0)));
@@ -91,7 +97,7 @@ export class Rail {
     if (!doc) return;
     for (let index = 0; index < doc.numPages; index++) {
       const paper = el('div', { class: 'paper' });
-      const node = el('li', { role: 'option', tabindex: '-1', draggable: 'true', dataset: { index }, 'aria-label': `Page ${index + 1}` }, paper, el('span', { class: 'stamp' }, String(index + 1)));
+      const node = el('li', { role: 'option', tabindex: '-1', draggable: 'true', dataset: { index }, 'aria-label': `Page ${this.#label(index)}` }, paper, el('span', { class: 'stamp' }, this.#label(index)));
       this.#sheets.push({ index, node, paper, drawn: false, visible: false });
       this.list.append(node);
     }
@@ -101,6 +107,12 @@ export class Rail {
     this.#loadOutline(doc);
     this.#loadAspect(doc);
     if (!this.panels.notes.hidden) this.#loadNotes();
+  }
+
+  setBoxes(boxes) {
+    this.#boxes = boxes && Map.groupBy(boxes, ({ page }) => page);
+    // Pictures that are there keep their boxes while the new places aren’t known.
+    if (boxes) for (const sheet of this.#sheets) if (sheet.turn !== undefined) this.#cover(sheet);
   }
 
   setCurrent(page) {
@@ -175,6 +187,9 @@ export class Rail {
         if (signal.aborted) return;
         sheet.paper.style.setProperty('--aspect', size.width / size.height);
         sheet.paper.replaceChildren(canvas);
+        sheet.turn = page.rotate;
+        // In the same go as the picture, so that it is never seen without them.
+        this.#cover(sheet);
       }
     } catch (error) {
       if (!signal.aborted) console.warn('Thumbnail failed:', error.message);
@@ -182,6 +197,30 @@ export class Rail {
       this.#drawing = false;
       if (this.#queue.length) this.#draw();
     }
+  }
+
+  #cover(sheet) {
+    const { paper, turn, index } = sheet;
+    // A picture without known boxes stays unseen: it might show what one covers.
+    paper.classList.toggle('waiting', !this.#boxes);
+    if (!this.#boxes) return;
+    const boxes = this.#boxes.get(index) ?? [];
+    const key = JSON.stringify(boxes);
+    if (sheet.key === key) return;
+    sheet.key = key;
+    paper.querySelector('.paper-boxes')?.remove();
+    if (!boxes.length) return;
+    const nodes = boxes.map((box) => {
+      const { x, y, w, h } = turnBox(box, turn);
+      const node = el('div');
+      Object.assign(node.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
+      return node;
+    });
+    paper.append(el('div', { class: 'paper-boxes' }, ...nodes));
+  }
+
+  #label(index) {
+    return this.#labels?.[index] || String(index + 1);
   }
 
   /* ---------- selecting ---------- */
@@ -200,7 +239,7 @@ export class Rail {
       node.tabIndex = index === this.#anchor ? 0 : -1;
     }
     const { selection } = this;
-    this.tally.textContent = selection.length === 1 ? `Page ${selection[0] + 1}` : plural(selection.length, 'page');
+    this.tally.textContent = selection.length === 1 ? `Page ${this.#label(selection[0])}` : plural(selection.length, 'page');
   }
 
   #range(to) {

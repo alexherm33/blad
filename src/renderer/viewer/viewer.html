@@ -97,11 +97,13 @@
         <button type="button" data-find="close" title="Close (Esc)" aria-label="Close find"></button>
         <label class="check"><input type="checkbox"> Match case</label>
         <label class="check"><input type="checkbox"> Whole words</label>
+        <button type="button" class="link folder-link" title="Look for these words in all PDFs of a folder (Ctrl+Shift+F)">Search a folder</button>
         <p class="scan-hint" hidden>Some pages are scans, and their text isn’t searched. <button type="button" class="link">Make them searchable</button></p>
       </div>
       <div id="state" class="state" role="status">Opening…</div>
       <div id="job" class="job" role="status" hidden><span></span><button type="button" class="link">Stop</button></div>
       <div id="quiz" class="quiz" role="region" aria-label="Test yourself" hidden></div>
+      <div id="covering" class="quiz covering-bar" role="region" aria-label="Cover the answers" hidden></div>
       <div id="toast" class="toast" role="status" hidden></div>
     </main>
   </div>

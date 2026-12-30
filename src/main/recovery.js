@@ -2,6 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { writeAtomic } = require('./files.js');
+const { cleanBoxes } = require('./covers.js');
 
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -30,12 +31,14 @@ class RecoveryStore {
     return turn;
   }
 
-  write({ id, data, name, path: source, mtimeMs, page, scale }) {
+  write({ id, data, name, path: source, mtimeMs, page, scale, covers }) {
     const [pdf, json] = [this.#file(id, 'pdf'), this.#file(id, 'json')];
     return this.#inTurn(id, async () => {
       await fs.mkdir(this.#dir, { recursive: true });
       await writeAtomic(pdf, data);
-      await writeAtomic(json, JSON.stringify({ name, path: source ?? null, mtimeMs, page, scale, savedAt: Date.now() }));
+      // Where the answers are covered, as it fits these pages.
+      const boxes = covers && { pages: covers.pages, boxes: cleanBoxes(covers.boxes) };
+      await writeAtomic(json, JSON.stringify({ name, path: source ?? null, mtimeMs, page, scale, covers: boxes, savedAt: Date.now() }));
     });
   }
 

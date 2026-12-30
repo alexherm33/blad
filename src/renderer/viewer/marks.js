@@ -57,6 +57,33 @@ function touching(last, piece) {
   return start > from - near && start < to + near;
 }
 
+/** Everything in a text layer in order: pieces of text, and what separates them. `words` says where the pieces are. */
+export function streamOf(layer) {
+  const words = new PageText(layer);
+  words.pieces = once(words.pieces);
+  const pieces = new Map(words.pieces.map((piece) => [piece.node, piece]));
+  const stream = [];
+  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  /** The tallest piece of the line so far. Beside it, small signs above and below are no new line. */
+  let row = null;
+  let [last, broken] = [null, false];
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const piece = pieces.get(node);
+    if (piece) {
+      // PDF.js doesn't always say that a new line starts.
+      const next = row && Math.abs(turned(piece.x, piece.y, row.angle)[1] - turned(row.x, row.y, row.angle)[1]) > Math.max(row.height, piece.height) / 2;
+      // To PDF.js, a small sign above another one starts a line as well. But it follows right on what is there.
+      if (next || (broken && !touching(last, piece))) stream.push('\n');
+      if (!row || next || piece.height > row.height) row = piece;
+      stream.push((last = piece));
+      broken = false;
+    } else if (node.nodeName === 'BR') broken = Boolean(last);
+    else if (node.nodeType === Node.TEXT_NODE && node.data) stream.push(' ');
+  }
+  return { words, stream };
+}
+
 /** The text of one page, laid out where nobody sees it. */
 class Sheet {
   #signs = new Map();
@@ -80,29 +107,7 @@ class Sheet {
   }
 
   #read(layer) {
-    this.words = new PageText(layer);
-    this.words.pieces = once(this.words.pieces);
-    const pieces = new Map(this.words.pieces.map((piece) => [piece.node, piece]));
-    /** Everything on the page in order: pieces of text, and what separates them. */
-    this.stream = [];
-    const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-    /** The tallest piece of the line so far. Beside it, small signs above and below are no new line. */
-    let row = null;
-    let [last, broken] = [null, false];
-    while (walker.nextNode()) {
-      const node = walker.currentNode;
-      const piece = pieces.get(node);
-      if (piece) {
-        // PDF.js doesn't always say that a new line starts.
-        const next = row && Math.abs(turned(piece.x, piece.y, row.angle)[1] - turned(row.x, row.y, row.angle)[1]) > Math.max(row.height, piece.height) / 2;
-        // To PDF.js, a small sign above another one starts a line as well. But it follows right on what is there.
-        if (next || (broken && !touching(last, piece))) this.stream.push('\n');
-        if (!row || next || piece.height > row.height) row = piece;
-        this.stream.push((last = piece));
-        broken = false;
-      } else if (node.nodeName === 'BR') broken = Boolean(last);
-      else if (node.nodeType === Node.TEXT_NODE && node.data) this.stream.push(' ');
-    }
+    Object.assign(this, streamOf(layer));
     this.text = this.stream.map((part) => part.node?.data ?? part).join('');
   }
 
@@ -256,15 +261,17 @@ async function pictureOf(page, rect) {
 /**
  * Everything that is highlighted, underlined or struck out, and with `notes` also every note, in reading order:
  * [{ page, turn, rect, kind, colour, css, dark, text, note, author, order, shape, outline, picture }].
+ * `boxes` are those of “Cover the answers”: they come between the marks where they lie, as kind 'box' without text.
  * With `pictures`, highlights without text get a picture of what they cover. Let go of those with `release`.
  */
-export async function collectMarks(doc, { signal, onProgress, notes = false, pictures = false } = {}) {
+export async function collectMarks(doc, { signal, onProgress, notes = false, pictures = false, boxes = [] } = {}) {
   const all = [];
   try {
     for await (const { page: number, marks } of marksOf(doc, signal)) {
       onProgress?.(number, doc.numPages);
       const wanted = marks.filter(({ subtype, note }) => LIKE_HIGHLIGHT[subtype] || (notes && note.trim()));
-      if (!wanted.length) continue;
+      const mine = boxes.filter((box) => box.page === number - 1);
+      if (!wanted.length && !mine.length) continue;
       const page = await doc.getPage(number);
       const sheet = await Sheet.of(page);
       try {
@@ -274,6 +281,13 @@ export async function collectMarks(doc, { signal, onProgress, notes = false, pic
           const { text, kind, order, shape, outline } = sheet.read(mark);
           const [red, green, blue] = colour?.length === 3 ? colour : [255, 255, 0];
           here.push({ page: number, turn: page.rotate, rect, note: note.trim(), author, order, shape, outline, text, kind: LIKE_HIGHLIGHT[mark.subtype] ? kind : 'note', colour: colourName([red, green, blue]), css: `rgb(${red} ${green} ${blue})`, dark: isDark([red, green, blue]) });
+        }
+        const whole = page.getViewport({ scale: 1, rotation: 0 });
+        for (const { x, y, w, h } of mine) {
+          const corners = [[x, y], [x + w, y + h]].map(([across, down]) => whole.convertToPdfPoint(across * whole.width, down * whole.height));
+          const rect = [0, 1, 0, 1].map((axis, side) => (side < 2 ? Math.min : Math.max)(corners[0][axis], corners[1][axis]));
+          const shape = `M${x} ${y}H${x + w}V${y + h}H${x}Z`;
+          here.push({ page: number, turn: page.rotate, rect, order: sheet.read({ rect }).order, shape, outline: shape, text: '', note: '', kind: 'box', colour: 'Boxes', css: 'var(--cover)' });
         }
         here.sort((a, b) => a.order - b.order || b.rect[3] - a.rect[3] || a.rect[0] - b.rect[0]);
         for (const mark of here) {

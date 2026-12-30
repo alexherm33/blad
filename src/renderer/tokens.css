@@ -17,6 +17,10 @@
   --line-strong: light-dark(#75877c, #6f8177);
   --accent: light-dark(#1e5b45, #86cbaa);
   --accent-wash: light-dark(#cfe0d5, #294238);
+  /* The boxes over answers. They lie on the page, which is white in every theme. */
+  --cover: #a9bfb1;
+  --cover-stripe: #9ab2a3;
+  --cover-line: #3f6552;
   --on-accent: light-dark(#ffffff, #10201a);
   --pencil: light-dark(#b52d22, #ff8a7c);
   --shade: light-dark(rgb(28 42 36 / 0.28), rgb(0 0 0 / 0.6));
@@ -121,6 +125,18 @@ dialog h2 { margin: 0 0 8px; font: 600 var(--text-l) / 1.3 var(--font-large); }
 dialog p { margin: 0 0 14px; color: var(--ink-soft); overflow-wrap: anywhere; }
 dialog .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 dialog .error { color: var(--pencil); min-height: 1.45em; margin: 6px 0 0; }
+
+/* For screen readers and the keyboard only. */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Pictures to choose from, as in the theme menu. */
+.theme-tile { position: relative; display: grid; gap: 6px; cursor: pointer; }
+.theme-tile .mini-frame { outline: 1px solid var(--line-strong); }
+.theme-tile:hover .mini-frame { outline: 2px solid var(--line-strong); }
+.theme-tile :checked + .mini-frame { outline: 3px solid var(--accent); }
+.theme-tile :focus-visible + .mini-frame { outline-offset: 2px; }
+.theme-tile :checked ~ .theme-name { font-weight: 600; }
+.theme-tile :checked ~ .theme-name::after { content: " ✓"; color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
