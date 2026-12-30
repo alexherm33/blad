@@ -4,7 +4,7 @@ A PDF reader for Windows without ads, accounts or tracking. The only thing Blad 
 
 ## Install
 
-Download `Blad-Setup-1.9.0.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. After that Blad keeps itself up to date (see [Updates](#updates)). A version without that, older than 1.7.0, is updated by closing Blad and running the new installer. Your settings, recent files and signatures stay.
+Download `Blad-Setup-1.10.0.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. After that Blad keeps itself up to date (see [Updates](#updates)). A version without that, older than 1.7.0, is updated by closing Blad and running the new installer. Your settings, recent files and signatures stay.
 
 The installer is not signed with a paid certificate, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
@@ -15,6 +15,7 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 | | |
 |---|---|
 | Read | Tabs, search, bookmarks, links, zoom, two pages side by side, full screen, dark pages. Reopens a file where you left off. |
+| Table of contents | Click any line of a table of contents to go to its page, also when the PDF has no links there. |
 | Search a folder | Finds a word in all PDFs of a folder, such as your course notes, and opens the right page. |
 | Side by side | Two PDFs next to each other, each with its own tools and page. |
 | Mark up | Highlight, underline and strike out text. Draw by hand or with lines, arrows and boxes. Type on the page, add images, attach notes to marks. |
@@ -33,6 +34,10 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 | Themes | Light, Dark, Old paper, Black, and eight with a picture behind the window: Nebula, Earth, Mountains, Northern lights, Cherry blossom, Summer lake, Deep sea and Sunrise. |
 
 Marks are saved as standard PDF annotations, so other readers show them and you can change them later. Press **F1** in a document for the keyboard shortcuts. Other programs may call an underline a highlight, and a line, arrow, box or stamp a drawing or picture, because that is how Blad stores them.
+
+### Table of contents
+
+Many PDFs list their chapters without links, or link only some of the lines. Blad finds those lines itself: click the title, the dots or the page number, and **Alt+Left** takes you back. The links are only on screen; your file stays as it is.
 
 ### Side by side
 

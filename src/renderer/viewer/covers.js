@@ -38,7 +38,7 @@ export class Covers {
 
   constructor({ bar, container, pdfViewer, eventBus, blad, file, toast, onUnkept, onDraw }) {
     Object.assign(this, { bar, container, pdfViewer, blad, file, toast, onUnkept, onDraw });
-    for (const type of ['rotationchanging', 'pagesloaded', 'pagerendered', 'annotationlayerrendered', 'annotationeditorlayerrendered']) eventBus.on(type, () => this.draw());
+    for (const type of ['rotationchanging', 'pagesloaded', 'pagerendered', 'annotationlayerrendered', 'linkannotationsadded', 'annotationeditorlayerrendered']) eventBus.on(type, () => this.draw());
     // Marking and covering don't go together.
     eventBus.on('annotationeditormodechanged', ({ mode }) => mode !== pdfjs.AnnotationEditorType.NONE && this.stop());
     container.addEventListener('pointerdown', (event) => this.#press(event), { capture: true });

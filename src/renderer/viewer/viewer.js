@@ -14,6 +14,7 @@ import { NoteManager } from './notes.js';
 import { Rail } from './rail.js';
 import { HIGHLIGHT_OPTION, Tools } from './tools.js';
 import { watchSelecting } from './selecting.js';
+import { watchContents } from './contents.js';
 import { unfinishedDrawings, watchShapes } from './shapes.js';
 import { SafetyCopy, withUnfinished } from './safety.js';
 import { finishTyping } from './typing.js';
@@ -150,6 +151,8 @@ const tools = new Tools({
 watchSelecting({ container, eventBus, ready: () => ['select', 'highlight'].includes(tools.current) });
 watchShapes({ container, pdfViewer, tools });
 watchLines({ container, pdfViewer, tools });
+// Links that come late must be covered like the others.
+watchContents({ eventBus, pdfViewer, labelsOf: printedNumbers, onLinks: () => covers.draw() });
 const rail = new Rail({
   root: $('rail'),
   goTo: (page) => (pdfViewer.currentPageNumber = page),

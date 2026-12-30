@@ -2,6 +2,7 @@
 const electron = require('electron');
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, powerMonitor, protocol, safeStorage, screen, session, shell } = electron;
 const childProcess = require('node:child_process');
+const { EventEmitter } = require('node:events');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pdfPathsFromArgv, readPdf, writeAtomic, explain, JsonStore } = require('./files.js');
@@ -514,6 +515,22 @@ handle('update:install', async (paths) => {
 
 /* Focus timer */
 
+/**
+ * What a test run uses instead of a notification. A real one makes Electron point the Blad shortcut in the
+ * Start menu at the copy that is running, so testing another copy would take the shortcut away from the installed one.
+ */
+class QuietNotice extends EventEmitter {
+  constructor({ title, body }) {
+    super();
+    Object.assign(this, { title, body });
+  }
+  show() {
+    app.emit('quiet-notice', this);
+  }
+  close() {}
+}
+const Notice = process.env.BLAD_USER_DATA ? QuietNotice : Notification;
+
 /** Kept, because a notification that is cleaned up no longer hears a click. */
 let notice = null;
 
@@ -523,7 +540,7 @@ function showTimer(state, ended) {
   if (!news || !win || win.isFocused()) return;
   // The window plays the sound, so Windows doesn't have to.
   notice?.close();
-  notice = new Notification({ title: news.title, body: news.body, silent: true });
+  notice = new Notice({ title: news.title, body: news.body, silent: true });
   notice.on('click', () => {
     if (win?.isMinimized()) win.restore();
     win?.focus();

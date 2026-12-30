@@ -10,13 +10,13 @@ let t;
 
 /** Nothing of this may reach the user of this computer: no notifications, no blinking button. */
 async function quiet() {
-  await t.app.evaluate(({ BrowserWindow, Notification }) => {
+  await t.app.evaluate(({ app, BrowserWindow }) => {
     globalThis.notes = [];
     globalThis.focused = true;
-    Notification.prototype.show = function () {
-      globalThis.notes.push(`${this.title}. ${this.body}`);
-      globalThis.notice = this;
-    };
+    app.on('quiet-notice', (notice) => {
+      globalThis.notes.push(`${notice.title}. ${notice.body}`);
+      globalThis.notice = notice;
+    });
     const win = BrowserWindow.getAllWindows()[0];
     win.flashFrame = (on) => on && globalThis.notes.push('flash');
     win.isFocused = () => globalThis.focused;
