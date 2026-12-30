@@ -6,6 +6,8 @@ const KINDS = {
   earth: () => import('./scene-earth.js'),
   mountains: () => import('./scene-mountains.js'),
   aurora: () => import('./scene-aurora.js'),
+  blossom: () => import('./scene-blossom.js'),
+  lake: () => import('./scene-lake.js'),
 };
 const FRAMES = 30;
 /** On a very large screen the view is drawn a little coarser, to spare the graphics card. */

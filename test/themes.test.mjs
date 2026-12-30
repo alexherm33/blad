@@ -77,6 +77,7 @@ for (const theme of themes) {
         'the recent files': [behind('ledger-bg'), ['ink', 'ink-soft', 'accent']],
         'the home column': [behind('counter-bg'), ['ink']],
         'a message': [behind('state-bg'), ['ink']],
+        'a window': [behind('window-tint'), ['ink', 'ink-soft', 'accent', 'pencil']],
       };
       for (const [name, [backs, texts]] of Object.entries(surfaces)) {
         for (const text of texts) check(`${text} on ${name}`, Math.min(...backs.map((back) => contrast(color(text), back))), name === 'the title bar' && text === 'ink-soft' ? 3 : 4.5); // Only icons there.

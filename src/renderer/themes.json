@@ -8,6 +8,8 @@
   { "id": "earth", "name": "Earth", "scheme": "dark", "strip": "#050b14", "ink": "#e8f1fb", "picture": true },
   { "id": "mountains", "name": "Mountains", "scheme": "light", "strip": "#cfe0ef", "ink": "#14283c", "picture": true, "photo": "Photo: Gabriel Garcia Marengo, Unsplash" },
   { "id": "aurora", "name": "Northern lights", "scheme": "dark", "strip": "#08142a", "ink": "#e6f3f7", "picture": true, "photo": "Photo: Francesco Russo, CC BY 3.0, colours changed" },
+  { "id": "blossom", "name": "Cherry blossom", "scheme": "dark", "strip": "#1d1642", "ink": "#fbeef6", "picture": true },
+  { "id": "lake", "name": "Summer lake", "scheme": "light", "strip": "#cdeaf0", "ink": "#0f2f38", "picture": true },
   { "id": "sea", "name": "Deep sea", "scheme": "dark", "strip": "#04182a", "ink": "#e4f3fb", "picture": true },
   { "id": "sunrise", "name": "Sunrise", "scheme": "light", "strip": "#ecd3da", "ink": "#3a2236", "picture": true }
 ]

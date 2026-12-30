@@ -141,6 +141,50 @@
   --scene-small: url(/scenes/aurora-small.webp);
 }
 
+/* Dusk under the cherry tree: deep indigo, with the pink of the petals. */
+[data-theme="blossom"] {
+  color-scheme: dark;
+  --desk: #221a4a;
+  --strip: #1d1642;
+  --bar: #1f1844;
+  --panel: #201844;
+  --raised: #3a2d6b;
+  --hover: #46377c;
+  --ink: #fbeef6;
+  --ink-soft: #d5c6e6;
+  --line: #4b3d80;
+  --line-strong: #9886c4;
+  --accent: #ff9fc6;
+  --accent-wash: #5a2f6c;
+  --on-accent: #33082a;
+  --pencil: #ffa48c;
+  --shade: rgb(12 6 30 / 0.62);
+  --scene: url(/scenes/blossom.webp);
+  --scene-small: url(/scenes/blossom-small.webp);
+}
+
+/* A clear day by the water: pale aqua, with the deep teal of the lake. */
+[data-theme="lake"] {
+  color-scheme: light;
+  --desk: #bfe0e8;
+  --strip: #cdeaf0;
+  --bar: #f8fdfd;
+  --panel: #e3f3f5;
+  --raised: #ffffff;
+  --hover: #d3ecef;
+  --ink: #0f2f38;
+  --ink-soft: #2c4b54;
+  --line: #bfdde2;
+  --line-strong: #5b8791;
+  --accent: #0b6070;
+  --accent-wash: #c8e9ec;
+  --on-accent: #ffffff;
+  --pencil: #a01b15;
+  --shade: rgb(10 52 62 / 0.28);
+  --scene: url(/scenes/lake.webp);
+  --scene-small: url(/scenes/lake-small.webp);
+}
+
 [data-theme="sea"] {
   color-scheme: dark;
   --desk: #062339;
@@ -184,7 +228,7 @@
 }
 
 /* Bars let the picture through, as far as the text on them stays easy to read. */
-:is([data-theme="nebula"], [data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="sea"], [data-theme="sunrise"]) {
+:is([data-theme="nebula"], [data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"], [data-theme="sea"], [data-theme="sunrise"]) {
   --titlebar-bg: color-mix(in srgb, var(--strip) 62%, transparent);
   --tab-bg: color-mix(in srgb, var(--bar) 50%, transparent);
   --toolbar-bg: color-mix(in srgb, var(--bar) 80%, transparent);
@@ -198,8 +242,11 @@
   --ledger-end: 18px;
   --tab-line: var(--accent);
   --desk-bg: transparent;
+  /* Windows are tinted glass; `fixed` lines the picture up with the one behind the window, also above a white page. */
+  --window-tint: color-mix(in srgb, var(--bar) 86%, transparent);
+  --window-bg: linear-gradient(var(--window-tint), var(--window-tint)), var(--scene) center / cover fixed;
   --drift: scene-drift;
 }
 
 /* These move by themselves (see scenes.js), so their picture stays in place. */
-:is([data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"]) { --drift: none; }
+:is([data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"]) { --drift: none; }

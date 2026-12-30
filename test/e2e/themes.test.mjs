@@ -29,7 +29,7 @@ test('a theme is chosen on the home screen and shows at once', async () => {
   assert.match(await t.page.textContent('#theme'), /Light/);
   assert.equal(await moving(), 0);
   await t.page.click('#theme');
-  assert.equal(await t.page.locator('dialog[open] .theme-tile').count(), 11);
+  assert.equal(await t.page.locator('dialog[open] .theme-tile').count(), 13);
   assert.equal(await t.page.isChecked('dialog[open] input[value=light]'), true);
   assert.equal(await t.page.isDisabled('dialog[open] .theme-moving input'), true, 'nothing to move in a plain theme');
   await t.page.click('dialog[open] .theme-tile:has-text("Nebula")');
@@ -111,6 +111,34 @@ test('the mountains and the northern lights move as well, and name the photograp
   assert.deepEqual(t.problems, []);
 });
 
+test('cherry blossom and the summer lake move as well, and stand still when asked', async () => {
+  const canvas = '.scene canvas';
+  const picture = () => t.page.evaluate(() => getComputedStyle(document.querySelector('.scene'), '::before').backgroundImage);
+  await t.page.click('#theme');
+  for (const [name, id] of [['Cherry blossom', 'blossom'], ['Summer lake', 'lake']]) {
+    await t.page.click(`dialog[open] .theme-tile:has-text("${name}")`);
+    assert.equal(await worn(), id);
+    assert.equal((await t.page.textContent('dialog[open] .theme-photo')).trim(), '');
+    await t.page.click('dialog[open] button:text-is("Done")');
+    await t.page.waitForSelector(canvas);
+    await t.page.waitForTimeout(1000);
+    const clip = { x: 420, y: 600, width: 400, height: 200 };
+    const [before, , after] = [await t.page.screenshot({ clip }), await t.page.waitForTimeout(1500), await t.page.screenshot({ clip })];
+    assert.notEqual(before.toString('base64'), after.toString('base64'), `${name} moves`);
+    assert.equal(await t.page.locator(canvas).count(), 1);
+    await t.page.click('#theme');
+    await t.page.uncheck('dialog[open] .theme-moving input');
+    assert.equal(await t.page.locator(canvas).count(), 0);
+    assert.match(await picture(), new RegExp(`/scenes/${id}(-small)?\\.webp`), 'the picture stays');
+    await t.page.check('dialog[open] .theme-moving input');
+    await t.page.waitForSelector(canvas);
+  }
+  await t.page.click('dialog[open] .theme-tile:has-text("Nebula")');
+  await t.page.click('dialog[open] button:text-is("Done")');
+  assert.equal(await t.page.locator(canvas).count(), 0);
+  assert.deepEqual(t.problems, []);
+});
+
 test('an open document wears it too, with the picture around its pages', async () => {
   await t.page.click('.tab-name');
   const frame = await t.frame();
@@ -138,6 +166,50 @@ test('it can be changed from a document as well', async () => {
   await t.page.keyboard.press('Escape');
   await until(frame, 'the document to have the keyboard again', () => document.hasFocus() && document.activeElement.id === 'container');
   assert.equal(await worn(), 'nebula');
+});
+
+test('floating windows are tinted glass with the picture, and flat in a plain theme', async () => {
+  const look = (where, selector) => where.evaluate((selector) => {
+    const { backgroundImage: image, backgroundAttachment: attachment, backgroundColor: color } = getComputedStyle(document.querySelector(selector));
+    return { image, attachment, color };
+  }, selector);
+  const glass = ({ image, attachment }, what) => {
+    assert.match(image, /\/scenes\/blossom\.webp/, what);
+    assert.match(attachment, /fixed/, what);
+  };
+  const frame = await t.frame();
+  await frame.click('#view-menu');
+  await frame.click('[role=menuitem]:has-text("Theme…")');
+  await t.page.click('dialog[open] .theme-tile:has-text("Cherry blossom")');
+  glass(await look(t.page, 'dialog[open]'), 'a dialog');
+  await t.page.click('dialog[open] button:text-is("Done")');
+  await frame.click('#view-menu');
+  glass(await look(frame, '.menu:popover-open'), 'a document menu');
+  await frame.press('.menu:popover-open button', 'Escape');
+  await t.page.click('#timer');
+  glass(await look(t.page, '.timer-panel'), 'the timer');
+  await t.page.click('#timer');
+  await frame.click('#view-menu');
+  await frame.click('[role=menuitem]:has-text("Theme…")');
+  await t.page.click('dialog[open] .theme-tile:has-text("Dark")');
+  await t.page.click('dialog[open] button:text-is("Done")');
+  await t.page.click('#timer');
+  const plain = await look(t.page, '.timer-panel');
+  assert.equal(plain.image, 'none');
+  const bar = await t.page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.color = 'var(--bar)';
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  });
+  assert.equal(plain.color, bar);
+  await t.page.click('#timer');
+  await frame.click('#view-menu');
+  await frame.click('[role=menuitem]:has-text("Theme…")');
+  await t.page.click('dialog[open] .theme-tile:has-text("Nebula")');
+  await t.page.keyboard.press('Escape');
+  assert.deepEqual(t.problems, []);
 });
 
 test('the background can stand still, and all of it is remembered', async () => {

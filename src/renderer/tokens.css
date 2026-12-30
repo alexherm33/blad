@@ -38,6 +38,7 @@
   /* Along the top of the open tab, where its colour alone doesn't set it apart. */
   --tab-line: transparent;
   --state-bg: var(--desk);
+  --window-bg: var(--bar);
   --desk-bg: var(--desk);
   --scene: none;
   --scene-small: none;
@@ -116,7 +117,7 @@ dialog {
   padding: 22px 24px 20px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
-  background: var(--bar);
+  background: var(--window-bg);
   color: var(--ink);
   box-shadow: 0 18px 50px var(--shade);
 }
