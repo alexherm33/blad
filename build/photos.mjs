@@ -1,6 +1,6 @@
-// Cuts the photo of the theme Mountains and the painting of Northern lights into layers, so that clouds,
+// Cuts the photo of the theme Mountains and the paintings of Northern lights and Golden Gate into layers, so that clouds,
 // light and water can move while the land stands still. The README next to each says who made it.
-//   node build/photos.mjs mountains aurora
+//   node build/photos.mjs mountains aurora bay
 //   node build/photos.mjs noise                             the spots that waves and mist are made of
 //   node build/photos.mjs still-mountains still-aurora      a photo of the moving view, for where it can't move
 // "…-land" is the photo itself, "…-sky" and "mountains-fog" are what moves behind and in front of
@@ -29,6 +29,7 @@ const PHOTOS = {
       [0.59, 0.356], [0.6, 0.351], [0.61, 0.349], [0.617, 0.345], [0.62, 0.333], [0.627, 0.329], [0.633, 0.337], [0.638, 0.336], [0.645, 0.325], [0.655, 0.319], [0.662, 0.314], [0.67, 0.319], [0.675, 0.328], [0.685, 0.329], [0.69, 0.336], [0.7, 0.34], [0.715, 0.339], [0.722, 0.333], [0.73, 0.326], [0.737, 0.319], [0.743, 0.319],
       [0.752, 0.308], [0.76, 0.311], [0.77, 0.307], [0.782, 0.303], [0.8, 0.304], [0.815, 0.309], [0.83, 0.316], [0.84, 0.317], [0.85, 0.313], [0.86, 0.307], [0.875, 0.298], [0.885, 0.293], [0.895, 0.293], [0.905, 0.296], [0.915, 0.304], [0.925, 0.313], [0.93, 0.321], [0.937, 0.332], [0.943, 0.339], [0.95, 0.365], [0.96, 0.374], [0.97, 0.389], [0.98, 0.405], [0.985, 0.409], [1, 0.413]],
   },
+  bay: { file: 'paintings/bay.webp', width: 3840, top: 0 },
   aurora: {
     file: 'paintings/aurora.webp',
     width: 3840,
@@ -234,6 +235,117 @@ async function cutMountains() {
   console.log('as parts of the height: sky down to', (top / HEIGHT).toFixed(4), ', fog from', (low / HEIGHT).toFixed(4), ', round after', (period / WIDTH).toFixed(4));
 }
 
+/** Take a piece out of the painting: its colours without what shone through at the edge, and how much it covers. */
+function lift(photo, sheet, [left, top, width, height], corner, cover, under) {
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (top + y) * WIDTH + left + x, a = cover(left + x, top + y);
+      for (let p = 0; p < 3; p++) {
+        const at = (row) => ((corner[1] + row + y) * 384 + corner[0] + x) * 3 + p;
+        sheet[at(0)] = a > 0.02 ? clamp((photo[i * 3 + p] - under(left + x, top + y, p) * (1 - a)) / a) : 0.1;
+        sheet[at(136)] = a;
+      }
+    }
+  }
+}
+
+/** The clouds, the gull and the boat of Golden Gate. The places are read from the painting by eye, in its points. */
+async function cutBay() {
+  const { photo, down } = await develop('bay');
+  const sheet = new Float32Array(384 * 272 * 3);
+  const colour = (x, y, p) => photo[(y * WIDTH + x) * 3 + p];
+
+  // The sky behind the gull is even, so it follows from what is to its left and right.
+  const gull = [1776, 180, 320, 136];
+  const right = (y) => (y < 240 ? 2084 : 2012);
+  const mean = (x, y, p) => { let sum = 0; for (let j = -4; j <= 4; j++) for (let i = -2; i <= 2; i++) sum += colour(x + i, y + j, p); return sum / 45; };
+  const rows = Array.from({ length: gull[3] }, (_, j) => [0, 1, 2].map((p) => [mean(1772, gull[1] + j, p), mean(right(gull[1] + j) + 4, gull[1] + j, p)]));
+  const even = (x, y, p) => mix(...rows[y - gull[1]][p], clamp((x - 1772) / (right(y) + 4 - 1772)));
+  const apart = (x, y) => (x > right(y) ? 0 : smooth(0.07, 0.30, Math.hypot(...[0, 1, 2].map((p) => colour(x, y, p) - even(x, y, p)))));
+  lift(photo, sheet, gull, [0, 0], apart, even);
+  for (let y = gull[1]; y < gull[1] + gull[3]; y++) for (let x = gull[0]; x <= right(y); x++) for (let p = 0; p < 3; p++) photo[(y * WIDTH + x) * 3 + p] = even(x, y, p) + (((x * 7 + y * 13) % 5) - 2) / 1500;
+
+  // The boat has a clear outline. The water to its right goes where it was, with its reflection.
+  const place = [1736, 1196, 64, 104], ACROSS = 0.025 * 3840 / 1500, DOWN = 0.065 * 2160 / 2194;
+  const ink = createCanvas(place[2] * 4, place[3] * 4).getContext('2d');
+  ink.fillStyle = '#fff';
+  ink.scale(4, 4);
+  for (const [x, y] of [[622, 212], [595, 280], [588, 385], [440, 850], [255, 1375], [180, 1395], [172, 1440], [205, 1510], [268, 1566], [992, 1566], [1052, 1425], [1030, 1388], [972, 1362], [860, 1010], [668, 500], [645, 390], [642, 212]]) ink.lineTo(1728 + x * ACROSS - place[0], 1188 + y * DOWN - place[1]);
+  ink.fill();
+  const drawn = ink.getImageData(0, 0, place[2] * 4, place[3] * 4).data;
+  const inside = (x, y) => { let sum = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) sum += drawn[(((y - place[1]) * 4 + j) * place[2] * 4 + (x - place[0]) * 4 + i) * 4 + 3]; return sum / 4080; };
+  lift(photo, sheet, place, [320, 0], inside, (x, y, p) => colour(x + 90, y, p));
+  for (let y = 1190; y < 1334; y++) {
+    for (let x = 1722; x < 1810; x++) {
+      const t = Math.min(smooth(0, 8, x - 1722), smooth(0, 8, 1809 - x), smooth(0, 6, y - 1190), smooth(0, 6, 1333 - y));
+      for (let p = 0; p < 3; p++) photo[(y * WIDTH + x) * 3 + p] = mix(colour(x, y, p), colour(x + 90, y, p), t);
+    }
+  }
+  await print('bay-cut', sheet, 384, 272, 100);
+  await print('bay-land', photo, WIDTH, HEIGHT, 92);
+
+  // Sky is what has its colours. Among the houses only what hangs together with the open sky counts.
+  const top = Math.ceil(down(0.42)), HOUSES = 0.6 * WIDTH;
+  const light = Uint8Array.from({ length: WIDTH * top }, (_, i) => photo[i * 3 + 2] > 0.57 && photo[i * 3 + 2] > photo[i * 3] - 0.3);
+  /** Everything that hangs together with one point, as a list of points. */
+  const together = (from, belongs, seen) => {
+    const todo = [from], found = [];
+    while (todo.length) {
+      const i = todo.pop();
+      if (seen[i] || !belongs(i)) continue;
+      seen[i] = 1;
+      found.push(i);
+      const x = i % WIDTH;
+      if (x > 0) todo.push(i - 1);
+      if (x < WIDTH - 1) todo.push(i + 1);
+      if (i >= WIDTH) todo.push(i - WIDTH);
+      if (i + WIDTH < WIDTH * top) todo.push(i + WIDTH);
+    }
+    return found;
+  };
+  const OPEN = Math.round(60 * WIDTH + 0.6 * WIDTH);
+  const sky = new Float32Array(WIDTH * HEIGHT);
+  together(OPEN, (i) => light[i], sky);
+  for (let i = 0; i < WIDTH * top; i++) if (i % WIDTH < HOUSES && light[i]) sky[i] = 1;
+  // Specks of cloud in another colour, clear of the tree and above the bridge, are sky too.
+  const seen = new Uint8Array(WIDTH * top);
+  for (let y = 0; y < 0.33 * HEIGHT; y++) {
+    for (let x = Math.round(0.28 * WIDTH); x < HOUSES; x++) {
+      if (sky[y * WIDTH + x] || seen[y * WIDTH + x]) continue;
+      const speck = together(y * WIDTH + x, (i) => !sky[i], seen);
+      if (speck.length < 700) for (const i of speck) sky[i] = 1;
+    }
+  }
+  // Towards the horizon, with the bridge and the hills, the painted sky stays.
+  const clear = new Float32Array(WIDTH * HEIGHT * 3);
+  for (let i = 0; i < WIDTH * top; i++) clear[i * 3] = sky[i] * smooth(0.408, 0.352, i / WIDTH / HEIGHT);
+  const soft = blur(clear, WIDTH, HEIGHT, 1, 3);
+  await print('bay-clear', soft, WIDTH, HEIGHT, 100);
+  // Behind the tree and the houses the open sky runs out into the blue that it has at that height.
+  // The bits of sky between the leaves don't count: they are too small, and yellow from the leaves.
+  const spread = blur(sky.subarray(0, WIDTH * top), WIDTH, top, 7), sure = new Float32Array(WIDTH * HEIGHT);
+  together(OPEN, (i) => spread[i] > 0.999, sure);
+  const blue = new Float32Array(top * 3);
+  for (let y = 0; y < top; y++) {
+    const row = [];
+    for (let x = 0; x < WIDTH; x++) if (sure[y * WIDTH + x]) row.push((y * WIDTH + x) * 3);
+    // The last rows have no open sky of their own.
+    if (row.length < 200) { blue.copyWithin(y * 3, y * 3 - 3, y * 3); continue; }
+    row.sort((a, b) => photo[a] - photo[b]);
+    const clearest = row.slice(0, Math.ceil(row.length * 0.15));
+    for (let p = 0; p < 3; p++) blue[y * 3 + p] = clearest.reduce((sum, i) => sum + photo[i + p], 0) / clearest.length;
+  }
+  const height = blur(blue, 1, top, 110, 3), near = blur(sure.subarray(0, WIDTH * top), WIDTH, top, 60);
+  const full = fill(photo, sure, WIDTH, HEIGHT).subarray(0, WIDTH * top * 3);
+  for (let i = 0; i < WIDTH * top; i++) {
+    const t = smooth(0.25, 0.9, near[i]), y = Math.floor(i / WIDTH);
+    for (let p = 0; p < 3; p++) full[i * 3 + p] = mix(height[y * 3 + p], full[i * 3 + p], t);
+  }
+  const [round, period] = goRound(full, WIDTH, top, 780);
+  await print('bay-sky', round, period, top, 94);
+  console.log('as parts of the height and width: sky down to', (top / HEIGHT).toFixed(4), ', round after', (period / WIDTH).toFixed(4));
+}
+
 async function cutAurora() {
   const { photo, down } = await develop('aurora');
   const ridge = findRidge(photo, (x) => down(along(PHOTOS.aurora.ridge, x / WIDTH)), 26, 0.1);
@@ -341,7 +453,7 @@ async function photograph(name) {
   }
 }
 
-const WORK = { mountains: cutMountains, aurora: cutAurora, noise: paintNoise };
+const WORK = { mountains: cutMountains, aurora: cutAurora, bay: cutBay, noise: paintNoise };
 for (const name of process.argv.slice(2)) {
   if (name.startsWith('still-')) await photograph(name.slice(6));
   else await WORK[name]();

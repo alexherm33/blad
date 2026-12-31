@@ -207,6 +207,48 @@
   --scene-small: url(/scenes/town-small.webp);
 }
 
+/* The water in the evening, with the light of the street lamps. */
+[data-theme="canal"] {
+  color-scheme: dark;
+  --desk: #18202f;
+  --strip: #151c2b;
+  --bar: #172031;
+  --panel: #182132;
+  --raised: #2b374d;
+  --hover: #37455e;
+  --ink: #fbf1e4;
+  --ink-soft: #d6cdc6;
+  --line: #3b4860;
+  --line-strong: #8c99b0;
+  --accent: #ffc56e;
+  --accent-wash: #4c4030;
+  --on-accent: #33200a;
+  --pencil: #ffa48c;
+  --shade: rgb(6 9 16 / 0.62);
+  --scene: url(/scenes/canal.webp);
+  --scene-small: url(/scenes/canal-small.webp);
+}
+[data-theme="bay"] {
+  color-scheme: light;
+  --desk: #b7d3f0;
+  --strip: #c6def6;
+  --bar: #fffaf2;
+  --panel: #f3ebdf;
+  --raised: #ffffff;
+  --hover: #ebdfce;
+  --ink: #1b2a40;
+  --ink-soft: #2b3852;
+  --line: #ddcfbb;
+  --line-strong: #7d7f8c;
+  --accent: #962c15;
+  --accent-wash: #f9dccf;
+  --on-accent: #ffffff;
+  --pencil: #a01b15;
+  --shade: rgb(24 40 68 / 0.28);
+  --scene: url(/scenes/bay.webp);
+  --scene-small: url(/scenes/bay-small.webp);
+}
+
 [data-theme="sea"] {
   color-scheme: dark;
   --desk: #062339;
@@ -250,7 +292,7 @@
 }
 
 /* Bars let the picture through, as far as the text on them stays easy to read. */
-:is([data-theme="nebula"], [data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"], [data-theme="town"], [data-theme="sea"], [data-theme="sunrise"]) {
+:is([data-theme="nebula"], [data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"], [data-theme="town"], [data-theme="canal"], [data-theme="bay"], [data-theme="sea"], [data-theme="sunrise"]) {
   --titlebar-bg: color-mix(in srgb, var(--strip) 62%, transparent);
   --tab-bg: color-mix(in srgb, var(--bar) 50%, transparent);
   --toolbar-bg: color-mix(in srgb, var(--bar) 80%, transparent);
@@ -271,4 +313,4 @@
 }
 
 /* These move by themselves (see scenes.js), so their picture stays in place. */
-:is([data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"], [data-theme="town"]) { --drift: none; }
+:is([data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"], [data-theme="town"], [data-theme="canal"], [data-theme="bay"]) { --drift: none; }

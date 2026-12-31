@@ -1,4 +1,4 @@
-// The themes Cherry blossom, Summer lake and Old town: a painting of which only some parts move. Clouds
+// The themes Cherry blossom, Summer lake, Old town, Evening canal and Golden Gate: a painting of which only some parts move. Clouds
 // drift, water ripples and falls, mist passes, branches sway, lanterns flicker and petals come down.
 // build/paintings.mjs makes the pictures and the maps that say what may move, and how much.
 
@@ -6,23 +6,26 @@ const number = (value) => value.toFixed(4);
 
 /**
  * `lanterns` are spots of light: x, y and size. `petals` is the part of the sky that has one, `tints` are
- * their colours from the stem to the tip. `breeze` says how hard the wind blows.
+ * their colours from the stem to the tip. `breeze` says how hard the wind blows. `boats` lie in the water
+ * and rock: x, y and half their width and height. A theme can bring its own `pictures` and `code`, to draw something
+ * `behind` the painting, where that is cut out, or in `front` of it. `land` is the painting without what moves by itself.
  * The paintings are 3840 by 2160 points, and a window is drawn with as much detail as that.
  */
-export const painting = ({ id, lanterns, petals, tints = [[0.95, 0.47, 0.67], [1, 0.86, 0.91]], breeze = 1, mist = [1, 1, 1], glint, start }) => ({
+export const painting = ({ id, lanterns, petals, tints = [[0.95, 0.47, 0.67], [1, 0.86, 0.91]], breeze = 1, mist = [1, 1, 1], glint, boats = [], start, land = id, pictures = {}, code = '', behind = '', front = '' }) => ({
   most: 3840 * 2160,
   pictures: {
-    land: { file: id },
+    land: { file: land },
     flow: { file: `${id}-flow` },
     air: { file: `${id}-air` },
     spots: { file: 'noise', repeat: 'both' },
+    ...pictures,
   },
   values: (seconds) => ({ time: seconds + start }),
   view: `#version 300 es
 precision highp float;
 uniform vec2 size;
 uniform float time;
-uniform sampler2D land, flow, air, spots;
+uniform sampler2D ${['land', 'flow', 'air', 'spots', ...Object.keys(pictures)].join(', ')};
 out vec4 color;
 
 const vec3 LANTERNS[${lanterns.length}] = vec3[](${lanterns.map((lantern) => `vec3(${lantern.map(number)})`)});
@@ -33,6 +36,7 @@ vec3 random(vec2 cell) {
   return fract((p.xxy + p.yzz) * p.zyx);
 }
 
+${code}
 /** What falls is shown twice, each time fading out before it starts again higher up. */
 vec3 falling(vec2 at, vec2 shift) {
   float turn = time * 0.55 + texture(spots, at * vec2(3.0, 1.0)).r;
@@ -84,8 +88,17 @@ void main() {
   float cross = texture(spots, vec2(at.x * 3.1 - time * 0.014, at.y * 19.0 / (0.6 + near) + time * 0.022)).g - 0.5;
   shift += part.g * (0.35 + 0.65 * near) * vec2((ripple + cross) * 0.0085, ripple * 0.0050);
 
+${boats.map(([x, y, w, h], i) => `
+  // A boat goes up and down on the water and leans over a little, and the water around it goes along.
+  {
+    vec2 d = (at - vec2(${number(x)}, ${number(y)})) / vec2(${number(w)}, ${number(h)});
+    float held = 1.0 - smoothstep(0.45, 1.0, length(d));
+    float rock = time * 0.95 + ${number(i * 2.1)};
+    shift = mix(shift, vec2(0.0004 * sin(rock * 0.6), 0.0011 * sin(rock) + 0.0010 * d.x * sin(rock * 0.73 + 1.0)), held);
+  }
+`).join('')}
   vec3 light = texture(land, at + shift, -0.5).rgb;
-  float bright = dot(light, vec3(0.3, 0.59, 0.11));
+${behind}  float bright = dot(light, vec3(0.3, 0.59, 0.11));
   float spark = texture(spots, vec2(at.x * 9.0 + time * 0.021, at.y * 46.0 - time * 0.05)).r * texture(spots, vec2(at.x * 7.0 - time * 0.017, at.y * 38.0 + time * 0.04)).g;
   light += part.g * smoothstep(0.30, 0.52, spark) * smoothstep(0.30, 0.85, bright) * vec3(${glint.map(number)});
 
@@ -111,6 +124,7 @@ void main() {
     light += exp(-dot(d, d)) * flicker * vec3(0.30, 0.15, 0.03) * (0.35 + bright);
   }
 
+${front}
   vec2 sheet = at * vec2(1.7778, 1.0);
   float soft = 1.2 / (fit * 1440.0);
   drop(light, sheet, 7.0, 0.20, soft * 7.0, 3.0);

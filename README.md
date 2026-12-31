@@ -4,7 +4,7 @@ A PDF reader for Windows without ads, accounts or tracking. The only thing Blad 
 
 ## Install
 
-Download `Blad-Setup-1.11.0.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. After that Blad keeps itself up to date (see [Updates](#updates)). A version without that, older than 1.7.0, is updated by closing Blad and running the new installer. Your settings, recent files and signatures stay.
+Download `Blad-Setup-1.12.0.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. After that Blad keeps itself up to date (see [Updates](#updates)). A version without that, older than 1.7.0, is updated by closing Blad and running the new installer. Your settings, recent files and signatures stay.
 
 The installer is not signed with a paid certificate, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
@@ -31,7 +31,7 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 | Test yourself | Covers the words you highlighted, so you can check whether you know them. |
 | Cover the answers | Drag boxes over solutions or the labels in a diagram, and click one to see what is under it. Also on scans and pictures. |
 | Focus timer | Work in rounds of 25 minutes with breaks in between, like the Pomodoro technique. |
-| Themes | Light, Dark, Old paper, Black, and nine with a picture behind the window: Nebula, Earth, Mountains, Northern lights, Cherry blossom, Summer lake, Old town, Deep sea and Sunrise. |
+| Themes | Light, Dark, Old paper, Black, and eleven with a picture behind the window: Nebula, Earth, Mountains, Northern lights, Cherry blossom, Summer lake, Old town, Evening canal, Golden Gate, Deep sea and Sunrise. |
 
 Marks are saved as standard PDF annotations, so other readers show them and you can change them later. Press **F1** in a document for the keyboard shortcuts. Other programs may call an underline a highlight, and a line, arrow, box or stamp a drawing or picture, because that is how Blad stores them.
 
@@ -91,9 +91,9 @@ Under **Settings** in the timer you can change the times and the number of round
 
 ### Themes
 
-Choose one on the home screen, or in a document with **View > Theme**. The picture themes move slowly: in Earth the globe turns, in Mountains clouds and mist drift by, and in Northern lights the light waves over the fjord and glows along in the water. In Cherry blossom and Summer lake clouds drift, water falls and petals come down, and in Old town a breeze goes through the tree, the ivy and the flowers above the river. Untick **Let the background move slowly** to stop that. It also stays still when animations are turned off in Windows. A theme only changes Blad, never your PDFs. To darken the pages themselves, use **View > Dark pages**.
+Choose one on the home screen, or in a document with **View > Theme**. The picture themes move slowly: in Earth the globe turns, in Mountains clouds and mist drift by, and in Northern lights the light waves over the fjord and glows along in the water. In Cherry blossom and Summer lake clouds drift, water falls and petals come down, in Old town a breeze goes through the tree, the ivy and the flowers above the river, and in Evening canal the lights of the houses move on the water. In Golden Gate clouds drift past, a gull flies by and a sailing boat crosses the bay. Untick **Let the background move slowly** to stop that. It also stays still when animations are turned off in Windows. A theme only changes Blad, never your PDFs. To darken the pages themselves, use **View > Dark pages**.
 
-Mountains is based on a [photograph](https://unsplash.com/photos/qJvpykJ5SKs) by Gabriel Garcia Marengo (Unsplash License). Blad uses a version of it that was reworked with AI, cut into layers. The pictures of Northern lights, Cherry blossom, Summer lake and Old town were made with AI.
+Mountains is based on a [photograph](https://unsplash.com/photos/qJvpykJ5SKs) by Gabriel Garcia Marengo (Unsplash License). Blad uses a version of it that was reworked with AI, cut into layers. The pictures of Northern lights, Cherry blossom, Summer lake, Old town, Evening canal and Golden Gate were made with AI.
 
 ### Search in scans
 
@@ -137,7 +137,7 @@ Built on Electron, [PDF.js](https://mozilla.github.io/pdf.js/), [pdf-lib](https:
 - `src/main/updates.js` finds, downloads and starts new versions. It only takes a release on GitHub with a tag like `v1.7.0` and an installer named `Blad-Setup-1.7.0.exe`.
 - `src/main/timer.js` keeps the time of the focus timer, because Windows slows down the clocks of a minimised window. `src/renderer/timer.js` shows it.
 - `src/renderer/themes.json` and `themes.css` hold the themes. A new one needs an entry in both. `node build/scenes.mjs nebula` paints a picture again.
-- `src/renderer/scenes.js` lets the graphics card draw the themes that really move, each described in its own `scene-*.js`. Without a usable graphics card they show a still picture. `node build/earth.mjs ground clouds sky`, and then `still`, paints the pictures of Earth again. `node build/photos.mjs mountains aurora noise`, and then `still-mountains still-aurora`, cuts the pictures of Mountains and Northern lights into layers again. `node build/paintings.mjs blossom lake town` makes the pictures and movement maps from `build/paintings` again.
+- `src/renderer/scenes.js` lets the graphics card draw the themes that really move, each described in its own `scene-*.js`. Without a usable graphics card they show a still picture. `node build/earth.mjs ground clouds sky`, and then `still`, paints the pictures of Earth again. `node build/photos.mjs mountains aurora bay noise`, and then `still-mountains still-aurora`, cuts the pictures of Mountains, Northern lights and Golden Gate into layers again. `node build/paintings.mjs blossom lake town canal bay` makes the pictures and movement maps from `build/paintings` again.
 - `src/renderer/viewer` is one document. `safety.js` makes the recovery copies, `ocr.js` reads scans. `selecting.js` lets the text selection follow the mouse and draws it. `marks.js` finds the words under every highlight, for the study summary in `study.js` and the test in `quiz.js`. `pages.js` changes pages, `appearance.js` draws text boxes with letters PDF.js can’t write, and `proof.js` checks that what was saved can be read back.
 
 Settings, the recent files list and saved signatures (encrypted for your Windows account) are in `%APPDATA%\Blad`.

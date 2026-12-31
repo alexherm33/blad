@@ -124,7 +124,9 @@ test('what was filled in stays when pages are moved, deleted and copied', async 
   await type('4'); // The cursor stays in it.
   await frame.click('#sheets li[data-index="2"]');
   await go('Alt+ArrowDown');
-  await frame.waitForSelector(field('price'), { state: 'attached' });
+  // The form is on page 1 and page 4 is in view now, so the form need not be drawn: go and look.
+  await frame.evaluate(() => (viewer.pdfViewer.currentPageNumber = 1));
+  await frame.waitForSelector(field('price'));
   assert.deepEqual([await onScreen('person.name'), await onScreen('price'), await onScreen('count'), await onScreen('total')], ['Ann Peeters', '12', '4', '48']);
   // The keys are still for the sheet that was moved.
   assert.equal(await frame.evaluate(() => document.activeElement.dataset.index), '3');
@@ -251,7 +253,7 @@ test('a note that is being written is in the safety copy, and in the file when t
   await frame.waitForSelector('.note-dialog[open]');
   await press('Control+a');
   await type('Ask Robin');
-  for (let i = 0; i < 40 && !(await t.copies()).length; i++) await frame.waitForTimeout(150);
+  for (let i = 0; i < 40 && !(await t.copies()).some((name) => name.endsWith('.json')); i++) await frame.waitForTimeout(150);
   await frame.waitForTimeout(300);
   const [copy] = (await t.copies()).filter((name) => name.endsWith('.pdf'));
   const { pages: kept } = await inspect(`${t.dir}/user/recovery/${copy}`);

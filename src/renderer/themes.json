@@ -11,6 +11,8 @@
   { "id": "blossom", "name": "Cherry blossom", "scheme": "dark", "strip": "#1d1642", "ink": "#fbeef6", "picture": true },
   { "id": "lake", "name": "Summer lake", "scheme": "light", "strip": "#cdeaf0", "ink": "#0f2f38", "picture": true },
   { "id": "town", "name": "Old town", "scheme": "light", "strip": "#efdfc4", "ink": "#33231a", "picture": true },
+  { "id": "canal", "name": "Evening canal", "scheme": "dark", "strip": "#151c2b", "ink": "#fbf1e4", "picture": true },
+  { "id": "bay", "name": "Golden Gate", "scheme": "light", "strip": "#c6def6", "ink": "#1b2a40", "picture": true },
   { "id": "sea", "name": "Deep sea", "scheme": "dark", "strip": "#04182a", "ink": "#e4f3fb", "picture": true },
   { "id": "sunrise", "name": "Sunrise", "scheme": "light", "strip": "#ecd3da", "ink": "#3a2236", "picture": true }
 ]

@@ -117,7 +117,8 @@ test('Later leaves everything as it was, and so does Cancel at unsaved changes',
 });
 
 test('when the installer doesn’t start, Blad stays open and nothing is lost', async () => {
-  for (let tries = 0; !(await t.copies()).length && tries < 80; tries++) await t.page.waitForTimeout(100);
+  // The note of a copy is written last.
+  for (let tries = 0; !(await t.copies()).some((name) => name.endsWith('.json')) && tries < 80; tries++) await t.page.waitForTimeout(100);
   const copies = await t.copies();
   assert.ok(copies.length, 'there is a safety copy');
   await set({ starts: ['EPERM', 'UNKNOWN'] });
@@ -220,7 +221,8 @@ test('side by side: a check that ends takes no keys, and an install that is stop
   await unchanged();
 
   // The installer doesn't start.
-  for (let tries = 0; (await t.copies()).length < 4 && tries < 150; tries++) await t.page.waitForTimeout(100);
+  const finished = async () => (await t.copies()).filter((name) => !name.endsWith('.tmp')).length;
+  for (let tries = 0; (await finished()) < 4 && tries < 150; tries++) await t.page.waitForTimeout(100);
   const copies = await t.copies();
   assert.equal(copies.length, 4, 'two safety copies, each with its note');
   await set({ starts: ['EACCES', 'UNKNOWN'] });

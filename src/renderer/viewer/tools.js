@@ -231,6 +231,29 @@ export class Tools {
       focused.delete(this);
       if (mark) setTimeout(() => document.activeElement === document.body && pdfViewer.annotationEditorMode !== Mode.NONE && mark.focus({ preventScroll: true }));
     };
+    // PDF.js keeps the marks of a page in reading order by taking one out and putting it back. A text box someone types
+    // in then lost the cursor: letters went missing, came first, or chose a tool. So that box moves without leaving the page.
+    const { moveEditorInDOM } = page;
+    page.moveEditorInDOM = function (editor) {
+      if (!editor.isAttachedToDOM || !editor.div.contains(document.activeElement)) return moveEditorInDOM.call(this, editor);
+      const marks = [...this.div.children];
+      for (const mark of marks) {
+        mark.before = (moved) => this.div.moveBefore(moved, mark);
+        mark.after = (moved) => this.div.moveBefore(moved, mark.nextSibling);
+      }
+      // Moving keeps the focus, but not where the cursor is.
+      const selection = getSelection();
+      const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
+      try {
+        moveEditorInDOM.call(this, editor);
+      } finally {
+        for (const mark of marks) {
+          delete mark.before;
+          delete mark.after;
+        }
+      }
+      if (editor.div.contains(anchorNode) && editor.div.contains(focusNode)) selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+    };
     for (const button of buttons) button.addEventListener('click', () => this.use(button.dataset.tool));
     this.#watchStrip();
     eventBus.on('annotationeditoruimanager', ({ uiManager }) => this.#attach(uiManager));

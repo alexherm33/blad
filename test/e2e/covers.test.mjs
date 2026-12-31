@@ -297,7 +297,7 @@ test('boxes follow zoom, a turned view and turned pages', async () => {
   await frame.click('[data-panel=pages]');
   await frame.click('.sheets li >> nth=0');
   await frame.click('#turn-right');
-  await until(frame, 'a turned page', () => viewer.pdfViewer.getPageView(0).viewport.rotation === 90);
+  await until(frame, 'a turned page', () => viewer.pdfViewer.getPageView(0)?.viewport.rotation === 90); // There are no pages while the document is replaced.
   await settled(frame);
   assert.deepEqual(await boxes(), before);
   await stays('on a turned page');

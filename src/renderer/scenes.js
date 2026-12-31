@@ -9,6 +9,8 @@ const KINDS = {
   blossom: () => import('./scene-blossom.js'),
   lake: () => import('./scene-lake.js'),
   town: () => import('./scene-town.js'),
+  canal: () => import('./scene-canal.js'),
+  bay: () => import('./scene-bay.js'),
 };
 const FRAMES = 30;
 /** On a very large screen the view is drawn a little coarser, to spare the graphics card. A view with more detail has its own `most`. */

@@ -29,7 +29,7 @@ test('a theme is chosen on the home screen and shows at once', async () => {
   assert.match(await t.page.textContent('#theme'), /Light/);
   assert.equal(await moving(), 0);
   await t.page.click('#theme');
-  assert.equal(await t.page.locator('dialog[open] .theme-tile').count(), 14);
+  assert.equal(await t.page.locator('dialog[open] .theme-tile').count(), 16);
   assert.equal(await t.page.isChecked('dialog[open] input[value=light]'), true);
   assert.equal(await t.page.isDisabled('dialog[open] .theme-moving input'), true, 'nothing to move in a plain theme');
   await t.page.click('dialog[open] .theme-tile:has-text("Nebula")');
@@ -111,11 +111,11 @@ test('the mountains and the northern lights move as well, and a photo names its 
   assert.deepEqual(t.problems, []);
 });
 
-test('cherry blossom, the summer lake and the old town move as well, and stand still when asked', async () => {
+test('cherry blossom, the summer lake, the old town, the evening canal and the Golden Gate move as well, and stand still when asked', async () => {
   const canvas = '.scene canvas';
   const picture = () => t.page.evaluate(() => getComputedStyle(document.querySelector('.scene'), '::before').backgroundImage);
   await t.page.click('#theme');
-  for (const [name, id] of [['Cherry blossom', 'blossom'], ['Summer lake', 'lake'], ['Old town', 'town']]) {
+  for (const [name, id] of [['Cherry blossom', 'blossom'], ['Summer lake', 'lake'], ['Old town', 'town'], ['Evening canal', 'canal'], ['Golden Gate', 'bay']]) {
     await t.page.click(`dialog[open] .theme-tile:has-text("${name}")`);
     assert.equal(await worn(), id);
     assert.equal((await t.page.textContent('dialog[open] .theme-photo')).trim(), '');
