@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="themes.css">
   <link rel="stylesheet" href="summary.css">
+  <link rel="stylesheet" href="menu.css">
   <link rel="stylesheet" href="shell.css">
   <script type="module" src="shell.js"></script>
 </head>
@@ -34,6 +35,7 @@
       <div class="counter-foot">
         <span id="theme-label">Theme</span>
         <button id="theme" class="button theme-button" type="button" aria-labelledby="theme-label theme" aria-haspopup="dialog"></button>
+        <button id="settings" class="link" type="button" title="Settings (Ctrl+,)">Settings</button>
         <button id="default-app" class="link" type="button">Always open PDFs with Blad</button>
         <div class="updates">
           <span id="version">Blad</span>
@@ -42,9 +44,30 @@
         </div>
       </div>
     </section>
-    <section class="ledger" aria-labelledby="ledger-title">
+    <section class="ledger" aria-label="Documents">
+      <section id="pinned" class="pinned" aria-labelledby="pins-toggle" hidden>
+        <div class="ledger-head">
+          <h2><button id="pins-toggle" type="button" aria-expanded="true" aria-controls="pins-body"><span class="fold" aria-hidden="true"></span>Pinned</button></h2>
+          <div id="pins-tools" class="pins-tools">
+            <input id="pins-search" class="field" type="search" placeholder="Search pinned" aria-label="Search pinned documents" autocomplete="off" hidden>
+            <button id="pins-all" class="link" type="button">Open all</button>
+            <select id="pins-sort" class="field" aria-label="Order of the pinned documents">
+              <option value="own">Own order</option>
+              <option value="name">By name</option>
+              <option value="opened">Last opened first</option>
+            </select>
+            <button id="pins-layout" class="pins-layout" type="button"></button>
+          </div>
+        </div>
+        <div id="pins-body">
+          <ul id="pins" class="pins"></ul>
+          <p id="pins-none" class="empty" hidden>No pinned document has that name.</p>
+        </div>
+      </section>
       <div class="ledger-head">
         <h2 id="ledger-title">Recently opened</h2>
+        <button id="restore" class="link" type="button" hidden>Restore the last session</button>
+        <button id="show-closed" class="link" type="button" aria-haspopup="menu" hidden>Recently closed</button>
         <button id="clear-recents" class="link" type="button">Clear list</button>
       </div>
       <table id="recents">
@@ -86,6 +109,7 @@
   <div id="frames" class="frames">
     <div id="divider" class="divider" role="separator" aria-orientation="vertical" aria-label="Divider between the two documents" title="Drag to share out the room. Double-click for equal halves." tabindex="0" hidden></div>
   </div>
+  <section id="player" class="player" aria-label="Read aloud" hidden></section>
   <div id="drop-hint" class="drop-hint" hidden><span>Drop to open</span></div>
   <div id="print-area" tabindex="-1"></div>
 </body>

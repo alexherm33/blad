@@ -141,7 +141,13 @@ export class Rail {
     this.#held = false;
   }
 
+  /** The panel on show. */
+  get panel() {
+    return Object.keys(this.panels).find((name) => !this.panels[name].hidden);
+  }
+
   show(name) {
+    if (!this.panels[name]) return;
     for (const tab of this.tabs) tab.setAttribute('aria-selected', String(tab.dataset.panel === name));
     for (const [key, panel] of Object.entries(this.panels)) panel.hidden = key !== name;
     if (name === 'notes' && this.#notesStale) this.#loadNotes();

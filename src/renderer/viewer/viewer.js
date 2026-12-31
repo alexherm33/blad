@@ -1,5 +1,6 @@
 import { ask, el, isTyping } from '../dom.js';
 import { fillIcons, icon } from '../icons.js';
+import { Menu, closeMenus } from '../menu.js';
 import { wear } from '../themes.js';
 import { formatPages, orderToPageInfo, parsePages, plural } from '../page-math.mjs';
 import { pdfjs, openPdf, WASM_URL } from './pdf.js';
@@ -20,6 +21,7 @@ import { SafetyCopy, withUnfinished } from './safety.js';
 import { finishTyping } from './typing.js';
 import { Quiz } from './quiz.js';
 import { Covers } from './covers.js';
+import { Reading } from './reading.js';
 import { pageMap } from '../box-math.mjs';
 import { StudySummary } from './study.js';
 import { addCopyButton, quotation } from './copying.js';
@@ -75,6 +77,8 @@ let pagesChangedAt = 0;
 /** Do marks survive when they are written behind the document? Known after the first time. */
 let appendable = null;
 const trail = [];
+/** The other way: where someone was before going back. */
+const ahead = [];
 
 fillIcons();
 
@@ -130,13 +134,16 @@ linkService.goToDestination = (dest) => {
   returning?.abort();
   trail.push(pdfViewer.currentPageNumber);
   if (trail.length > 50) trail.shift();
+  ahead.length = 0;
   return goToDestination(dest);
 };
 
 const findBar = new FindBar({ root: $('findbar'), eventBus, onClose: () => container.focus({ preventScroll: true }), findScans: hasScans, onScans: makeSearchable, onFolder: (words) => host.searchFolder(words) });
 /** True once the document is there, false when it never came. */
 let arrive;
-const loaded = new Promise((resolve) => (arrive = resolve));
+let loaded = new Promise((resolve) => (arrive = resolve));
+/** The file could not be read, so the tab waits for it. */
+let asleep = false;
 const tools = new Tools({
   buttons: [...document.querySelectorAll('button[data-tool]')],
   strip: $('strip'),
@@ -179,6 +186,27 @@ const clearPage = () => isNarrow() && showRail(false, false);
 async function inFront() {
   while (!gone && !host.isActive()) await new Promise((resolve) => setTimeout(resolve, 100));
 }
+
+/* ---------- reading aloud ---------- */
+
+const reader = new Reading({ container, pdfViewer, eventBus, settings: () => settings });
+
+/** From a menu on the page itself: only over text. */
+let spotted = null;
+const textMenu = new Menu(() => [
+  { label: 'Copy', key: 'Ctrl+C', disabled: !reader.hasSelection && 'Select some text first.', run: () => document.execCommand('copy') },
+  item('copy-source'),
+  '-',
+  { label: 'Read selected text', disabled: !reader.hasSelection && 'Select some text first.', run: () => host.readAloud('selection') },
+  { label: 'Read from here', disabled: !spotted && 'There is no text here.', run: () => host.readAloud(spotted) },
+]);
+container.addEventListener('contextmenu', async (event) => {
+  if (!event.target.closest('.textLayer') || isTyping(event.target) || presenting() || quiz.running || covers.editing) return;
+  event.preventDefault();
+  const { target, clientX, clientY } = event;
+  spotted = await reader.placeUnder({ target, clientX, clientY });
+  textMenu.openAt(clientX, clientY);
+});
 
 /* ---------- studying ---------- */
 
@@ -279,6 +307,7 @@ async function open(bytes, view = {}, selected) {
   scans = null;
   appendable = null;
   trail.length = 0;
+  ahead.length = 0;
   notes.destroy();
   quiz.stop();
   summary.close();
@@ -290,12 +319,16 @@ async function open(bytes, view = {}, selected) {
   pdfViewer.setDocument(doc);
   tools.reset();
   await ready;
+  reader.setDocument(doc);
+  host.pagesChanged();
   labels = await printedNumbers(opened);
   pdfViewer.currentScaleValue = view.scale || settings.defaultZoom;
+  if (view.scroll) pdfViewer.scrollMode = view.scroll;
   if (view.spread) pdfViewer.spreadMode = view.spread;
   if (view.rotation) pdfViewer.pagesRotation = view.rotation;
   if (view.page > 1) pdfViewer.currentPageNumber = Math.min(view.page, doc.numPages);
   if (view.place && view.place.page === view.page && (await rotationOf(view.page)) === view.place.rotate) returnTo(view.place);
+  else if (view.y !== undefined) lieAt({ ...view, page: Math.min(view.page ?? 1, doc.numPages) });
   rail.setDocument(doc, selected, labels);
   rail.setCurrent(pdfViewer.currentPageNumber);
   showPage();
@@ -313,6 +346,27 @@ const pageCorner = (page) => {
 function returnTo({ page, left, top }) {
   const now = pageCorner(page);
   container.scrollBy({ left: now.left - left, top: now.top - top, behavior: 'instant' });
+}
+
+/**
+ * Put a page back where it lay: `x` and `y` are the corner of the window, in parts of the page.
+ * PDF.js only knows the size of the first page until it has seen them all, so look again after that.
+ */
+function lieAt({ page, x = 0, y }) {
+  const put = () => {
+    if (!pdfViewer.getPageView(page - 1)) return;
+    const room = container.getBoundingClientRect();
+    const sheet = pdfViewer.getPageView(page - 1).div.getBoundingClientRect();
+    container.scrollBy({ left: sheet.left - room.left + x * sheet.width, top: sheet.top - room.top + y * sheet.height, behavior: 'instant' });
+  };
+  put();
+  const moved = new AbortController();
+  for (const type of ['pointerdown', 'wheel', 'keydown']) window.addEventListener(type, () => moved.abort(), { capture: true, once: true, signal: moved.signal });
+  const opened = doc;
+  pdfViewer.pagesPromise.then(() => {
+    if (!moved.signal.aborted && doc === opened && !gone && !presenting()) put();
+    moved.abort();
+  });
 }
 
 async function printedNumbers(opened) {
@@ -945,9 +999,22 @@ async function currentView() {
   return { ...view, page, rotation: pdfViewer.pagesRotation, place: { page, rotate: await rotationOf(page), ...pageCorner(page) } };
 }
 
+/** Everything about how the document is shown, to show it the same way another day. Null when it isn't open. */
+function viewState() {
+  if (!doc) return null;
+  const page = pdfViewer.currentPageNumber;
+  // On the whole screen: as it was before that.
+  const { scale, spread, scroll } = presenting() && before ? before : { ...viewNow(), scroll: pdfViewer.scrollMode };
+  const view = { page, pages: doc.numPages, scale: Number(scale) || scale, spread, scroll, rotation: pdfViewer.pagesRotation, rail: { open: !$('rail').hidden, panel: rail.panel } };
+  if (presenting()) return view;
+  const room = container.getBoundingClientRect();
+  const sheet = pdfViewer.getPageView(page - 1)?.div.getBoundingClientRect(); // None while the document is being replaced.
+  return sheet?.width ? { ...view, x: (room.left - sheet.left) / sheet.width, y: (room.top - sheet.top) / sheet.height } : view;
+}
+
 function rememberView() {
   if (!file.path || !doc || document.body.classList.contains('presenting')) return;
-  blad.rememberView(file.path, { page: pdfViewer.currentPageNumber, pages: doc.numPages, scale: pdfViewer.currentScaleValue });
+  blad.rememberView(file.path, { page: pdfViewer.currentPageNumber, pages: doc.numPages, scale: pdfViewer.currentScaleValue, view: viewState() });
 }
 
 function showPage() {
@@ -966,6 +1033,7 @@ eventBus.on('pagechanging', ({ pageNumber }) => {
   clearTimeout(rememberTimer);
   rememberTimer = setTimeout(rememberView, 800);
 });
+for (const change of ['updateviewarea', 'rotationchanging', 'spreadmodechanged', 'scrollmodechanged']) eventBus.on(change, () => host.viewed());
 eventBus.on('scalechanging', ({ scale, presetValue }) => {
   const select = $('zoom');
   const custom = $('zoom-custom');
@@ -1040,6 +1108,7 @@ const toggleRail = () => showRail($('rail').hidden, !(host.isSplit() && isNarrow
 function showRail(on, remember = true) {
   $('rail').hidden = !on;
   $('toggle-rail').setAttribute('aria-pressed', String(on));
+  host.viewed();
   if (remember) host.changeSettings({ rail: on });
 }
 function sizeRail(width) {
@@ -1073,78 +1142,104 @@ $('remove').addEventListener('click', () => removePages(rail.selection));
 
 /* ---------- menus ---------- */
 
-class Menu {
-  constructor(items, button) {
-    this.items = items;
-    this.button = button;
-    this.node = el('div', { class: 'menu', role: 'menu', popover: 'auto' });
-    this.node.addEventListener('keydown', (event) => this.#onKey(event));
-    document.body.append(this.node);
-    button?.addEventListener('click', () => {
-      const { left, right, bottom } = button.getBoundingClientRect();
-      this.openAt(left, bottom + 4, right);
-    });
-  }
+const busyWith = () => (quiz.running ? 'Stop the test first.' : presenting() ? 'Leave full screen first.' : false);
+const onScreen = () => presenting() && 'Leave full screen first.';
+const spread = (mode, label, words) => ({ label, group: 'View', icon: 'view', words, on: () => pdfViewer.spreadMode === mode, off: onScreen, run: () => (pdfViewer.spreadMode = mode) });
+const fit = (value, label, key, words) => ({ label, key, group: 'View', icon: 'view', words, on: () => pdfViewer.currentScaleValue === value, run: () => setScale(value) });
+const tool = (name, label, key, words, image = name) => ({ label, key, group: 'Mark up', icon: image, words, on: () => tools.kind === name, off: busyWith, run: () => tools.kind !== name && tools.use(name) });
+const panel = (name, label, words) => ({ label, group: 'Go to', icon: 'rail', words, off: busyWith, run: () => (showRail(true, !(host.isSplit() && isNarrow())), rail.show(name)) });
 
-  openAt(x, y, right) {
-    this.node.replaceChildren(
-      ...this.items().filter(Boolean).map((item) => {
-        if (item === '-') return el('hr');
-        const { label, key, run, checked, disabled } = item;
-        const role = checked === undefined ? 'menuitem' : 'menuitemcheckbox';
-        const node = el('button', { type: 'button', role, disabled, tabindex: '-1', 'aria-checked': checked === undefined ? undefined : String(checked) }, el('span', {}, label), key ? el('kbd', {}, key) : null);
-        node.addEventListener('click', () => {
-          this.node.hidePopover();
-          run();
-        });
-        return node;
-      }),
-    );
-    // In a low window it scrolls, instead of lying over its own button.
-    this.node.style.maxHeight = right === undefined ? '' : `${Math.max(innerHeight - y - 8, 160)}px`;
-    this.node.showPopover();
-    const { width, height } = this.node.getBoundingClientRect();
-    if (right !== undefined && x + width > innerWidth - 8) x = right - width;
-    this.node.style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`;
-    this.node.style.top = `${Math.max(8, Math.min(y, innerHeight - height - 8))}px`;
-    this.node.querySelector('button:not(:disabled)')?.focus();
-  }
+/**
+ * Everything that can be done with a document, once. The menus and the command window (Ctrl+K) are made from it.
+ * `words` are other names for it, `on` says whether it is ticked, and `off` why it can't be done now.
+ */
+const COMMANDS = {
+  save: { label: 'Save', key: 'Ctrl+S', group: 'File', icon: 'save', words: 'keep write store', off: () => !dirty && 'There is nothing to save.', run: save },
+  'save-as': { label: 'Save as…', key: 'Ctrl+Shift+S', group: 'File', icon: 'save', words: 'copy export rename', run: saveAs },
+  print: { label: 'Print…', key: 'Ctrl+P', group: 'File', icon: 'print', words: 'paper printer', run: print },
+  'show-in-folder': { label: 'Show in folder', group: 'File', icon: 'folder', words: 'open file location explorer path where', off: () => !file.path && 'This document isn’t saved yet.', run: () => blad.showInFolder(file.path) },
+  details: { label: 'Document details', group: 'File', icon: 'file', words: 'properties info metadata size author title', run: showDetails },
 
-  #onKey(event) {
-    const buttons = [...this.node.querySelectorAll('button:not(:disabled)')];
-    const index = buttons.indexOf(document.activeElement);
-    const to = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: -1 }[event.key];
-    event.stopPropagation();
-    if (to === undefined) return;
-    event.preventDefault();
-    buttons.at(to % buttons.length)?.focus();
-  }
-}
+  'next-page': { label: 'Next page', group: 'Go to', icon: 'down', off: () => pdfViewer.currentPageNumber >= doc.numPages && 'This is the last page.', run: () => pdfViewer.nextPage() },
+  'previous-page': { label: 'Previous page', group: 'Go to', icon: 'up', off: () => pdfViewer.currentPageNumber <= 1 && 'This is the first page.', run: () => pdfViewer.previousPage() },
+  'first-page': { label: 'First page', group: 'Go to', icon: 'up', words: 'start beginning top', run: () => (pdfViewer.currentPageNumber = 1) },
+  'last-page': { label: 'Last page', group: 'Go to', icon: 'down', words: 'end bottom', run: () => (pdfViewer.currentPageNumber = doc.numPages) },
+  back: { label: 'Back to where a link was', key: 'Alt+←', group: 'Go to', icon: 'up', words: 'return history', off: () => !trail.length && 'No link was followed yet.', run: goBack },
+  forward: { label: 'Forward again', key: 'Alt+→', group: 'Go to', icon: 'down', words: 'history link', off: () => !ahead.length && 'You haven’t gone back.', run: goForward },
+  find: { label: 'Find in this document', key: 'Ctrl+F', group: 'Go to', icon: 'find', words: 'search look word text', off: onScreen, run: () => findBar.open(String(getSelection()).trim().slice(0, 100)) },
+  'show-pages': panel('pages', 'Show the pages', 'thumbnails previews reorder pages order move'),
+  'show-bookmarks': panel('outline', 'Show the bookmarks', 'outline contents chapters'),
+  'show-notes': panel('notes', 'Show the notes', 'comments highlights annotations'),
 
-/** A click outside the document doesn't close them by itself. */
-function closeMenus() {
-  for (const open of document.querySelectorAll('[popover=auto]:popover-open')) open.hidePopover();
-}
+  'zoom-in': { label: 'Zoom in', key: 'Ctrl++', group: 'View', icon: 'plus', words: 'bigger larger enlarge', run: () => zoom(1) },
+  'zoom-out': { label: 'Zoom out', key: 'Ctrl+−', group: 'View', icon: 'minus', words: 'smaller', run: () => zoom(-1) },
+  'fit-width': fit('page-width', 'Fit width', 'Ctrl+2', 'zoom'),
+  'fit-page': fit('page-fit', 'Fit page', 'Ctrl+0', 'zoom whole'),
+  'actual-size': fit('page-actual', 'Actual size', 'Ctrl+1', 'zoom 100%'),
+  'one-page': spread(SpreadMode.NONE, 'One page wide', 'single layout'),
+  'two-pages': spread(SpreadMode.ODD, 'Two pages wide', 'double spread book layout two-page'),
+  'two-pages-cover': spread(SpreadMode.EVEN, 'Two pages wide, cover first', 'double spread book layout two-page'),
+  'turn-view': { label: 'Turn view (doesn’t change the file)', group: 'View', icon: 'rotateRight', words: 'rotate', run: () => (pdfViewer.pagesRotation += 90) },
+  'dark-pages': { label: 'Dark pages', group: 'View', icon: 'view', words: 'night dark mode invert black eyes', first: true, on: () => settings.darkPages, run: () => host.changeSettings({ darkPages: !settings.darkPages }) },
+  'full-screen': { label: 'Full screen', key: 'F11', group: 'View', icon: 'view', words: 'present presentation slideshow', on: () => presenting(), run: () => blad.setFullScreen(!presenting()) },
+  rail: { label: 'Page rail', key: 'F4', group: 'View', icon: 'rail', words: 'sidebar side panel toggle', on: () => !$('rail').hidden, off: onScreen, run: toggleRail },
 
-const spread = (mode, label) => ({ label, checked: pdfViewer.spreadMode === mode, run: () => (pdfViewer.spreadMode = mode) });
-const fit = (value, label, key) => ({ label, key, checked: pdfViewer.currentScaleValue === value, run: () => setScale(value) });
+  select: tool('select', 'Select text', 'V', 'cursor stop tool'),
+  highlight: tool('marker', 'Highlight', 'H', 'marker yellow colour annotate', 'highlight'),
+  underline: tool('underline', 'Underline', 'U', 'line annotate', 'highlight'),
+  strike: tool('strike', 'Strike out', 'K', 'strikethrough strike through cross out annotate', 'highlight'),
+  draw: tool('pen', 'Draw', 'D', 'pen pencil ink freehand annotate', 'draw'),
+  line: tool('line', 'Draw a line', 'L', 'annotate shape', 'draw'),
+  arrow: tool('arrow', 'Draw an arrow', 'A', 'annotate shape pointer', 'draw'),
+  box: tool('box', 'Draw a box', 'B', 'annotate shape rectangle square', 'draw'),
+  text: tool('text', 'Type on the page', 'T', 'add text write fill annotate'),
+  image: tool('image', 'Put an image on the page', undefined, 'picture photo insert annotate'),
+  stamp: tool('stamp', 'Stamp', 'M', 'approved draft annotate'),
+  sign: tool('sign', 'Sign', 'S', 'signature autograph initials'),
+  undo: { label: 'Undo', key: 'Ctrl+Z', group: 'Mark up', icon: 'rotateLeft', words: 'revert mistake', off: () => busyWith() || (!editState.hasSomethingToUndo && !pageUndo.length && !covers.editing && 'There is nothing to undo.'), run: undo },
+  redo: { label: 'Redo', key: 'Ctrl+Y', group: 'Mark up', icon: 'rotateRight', words: 'again', off: () => busyWith() || (!editState.hasSomethingToRedo && !pageRedo.length && !covers.editing && 'There is nothing to redo.'), run: redo },
+
+  'turn-left': { label: 'Turn the selected pages left', group: 'Pages', icon: 'rotateLeft', words: 'rotate page', off: onScreen, run: () => turn(-90) },
+  'turn-right': { label: 'Turn the selected pages right', group: 'Pages', icon: 'rotateRight', words: 'rotate page', off: onScreen, run: () => turn(90) },
+  'delete-pages': { label: 'Delete the selected pages', key: 'Del', group: 'Pages', icon: 'trash', words: 'remove page', off: () => onScreen() || (rail.selection.length >= doc.numPages && 'A document needs at least one page.'), run: () => removePages(rail.selection) },
+  'copy-pages': { label: 'Copy pages to a new PDF…', group: 'Pages', icon: 'extract', words: 'extract split pull out', off: onScreen, run: choosePagesToPullOut },
+  'add-files': { label: 'Add PDFs or images…', group: 'Pages', icon: 'plus', words: 'insert merge combine pages', off: onScreen, run: insertFiles },
+  'blank-page': { label: 'Add a blank page', group: 'Pages', icon: 'plus', words: 'insert empty new', off: onScreen, run: insertBlank },
+  'note-page': { label: 'Add a note page…', group: 'Pages', icon: 'plus', words: 'insert lined squared paper', off: onScreen, run: addNotePage },
+  searchable: { label: 'Make scans searchable…', group: 'Pages', icon: 'find', words: 'ocr recognise recognize text scan', off: () => onScreen() || (reading ? 'Blad is reading them now.' : false), run: makeSearchable },
+
+  'copy-source': { label: 'Copy with source', key: 'Ctrl+Shift+C', group: 'Study', icon: 'copy', words: 'cite quote reference citation', off: () => !selectedParts(container, 'marker').length && 'Select some text first.', run: copyWithSource },
+  summary: { label: 'Study summary…', group: 'Study', icon: 'summary', words: 'learn notes highlights overview', off: onScreen, run: openSummary },
+  test: { label: 'Test yourself', group: 'Study', icon: 'cover', words: 'quiz learn practise practice flashcards exam', off: onScreen, run: testYourself },
+  cover: { label: 'Cover the answers', key: 'C', group: 'Study', icon: 'cover', words: 'hide solutions box', on: () => covers.editing, off: onScreen, run: coverAnswers },
+  'cover-all': { label: 'Cover all again', group: 'Study', icon: 'cover', words: 'hide answers', off: () => !covers.anyOpen && 'Every answer is covered.', run: () => covers.showAll(false) },
+
+  read: { label: 'Read aloud', key: () => settings.speechKey, group: 'Read aloud', icon: 'speaker', words: 'speak speech text to speech tts voice listen narrate from here', first: true, off: onScreen, run: () => host.readAloud('here') },
+  'read-selection': { label: 'Read selected text', group: 'Read aloud', icon: 'speaker', words: 'speak speech voice listen', off: () => !reader.hasSelection && 'Select some text first.', run: () => host.readAloud('selection') },
+  'read-start': { label: 'Read aloud from the beginning', group: 'Read aloud', icon: 'speaker', words: 'speak speech voice listen start', run: () => host.readAloud('start') },
+  'read-page': { label: 'Read aloud from this page', group: 'Read aloud', icon: 'speaker', words: 'speak speech voice listen current', run: () => host.readAloud('page') },
+  'read-pages': { label: 'Read some pages aloud…', group: 'Read aloud', icon: 'speaker', words: 'speak speech voice listen range', off: onScreen, run: () => host.readAloud('pages') },
+
+  keys: { label: 'Keyboard shortcuts', key: 'F1', group: 'Blad', icon: 'keyboard', words: 'help hotkeys', run: showKeys },
+};
+/** Some of them belong in the menu under a shorter name. */
+const item = (id, changes) => {
+  const { label, key, run, on, off } = COMMANDS[id];
+  return { label, key: typeof key === 'function' ? key() : key, run, checked: on?.(), disabled: off?.() || false, ...changes };
+};
 
 new Menu(
   () => [
-    fit('page-width', 'Fit width', 'Ctrl+2'),
-    fit('page-fit', 'Fit page', 'Ctrl+0'),
-    fit('page-actual', 'Actual size', 'Ctrl+1'),
+    ...['fit-width', 'fit-page', 'actual-size'].map((id) => item(id)),
     '-',
-    spread(SpreadMode.NONE, 'One page wide'),
-    spread(SpreadMode.ODD, 'Two pages wide'),
-    spread(SpreadMode.EVEN, 'Two pages wide, cover first'),
+    ...['one-page', 'two-pages', 'two-pages-cover'].map((id) => item(id)),
     '-',
     host.isSplit() ? { label: 'Side by side', key: 'F8', checked: true, run: host.sideBySide } : { label: 'Side by side…', key: 'F8', run: host.sideBySide },
     host.isSplit() && { label: 'Swap sides', run: host.swapSides },
     '-',
-    { label: 'Turn view (doesn’t change the file)', run: () => (pdfViewer.pagesRotation += 90) },
-    { label: 'Dark pages', checked: settings.darkPages, run: () => host.changeSettings({ darkPages: !settings.darkPages }) },
-    { label: 'Full screen', key: 'F11', run: () => blad.setFullScreen(true) },
+    item('turn-view'),
+    item('dark-pages'),
+    item('full-screen', { checked: undefined }),
     '-',
     { label: 'Theme…', run: host.pickTheme },
   ],
@@ -1152,42 +1247,41 @@ new Menu(
 );
 new Menu(
   () => [
-    { label: 'Save as…', key: 'Ctrl+Shift+S', run: saveAs },
-    { label: 'Show in folder', disabled: !file.path, run: () => blad.showInFolder(file.path) },
+    item('save-as'),
+    item('show-in-folder'),
+    { label: 'Pinned to the home screen', checked: host.isPinned(), disabled: !file.path && 'This document isn’t saved yet.', run: host.togglePin },
+    { label: 'Recently closed…', run: host.showClosed },
     '-',
-    { label: 'Copy pages to a new PDF…', run: choosePagesToPullOut },
-    { label: 'Add PDFs or images…', run: insertFiles },
-    { label: 'Add a blank page', run: insertBlank },
-    { label: 'Add a note page…', run: addNotePage },
-    { label: 'Make scans searchable…', disabled: Boolean(reading), run: makeSearchable },
+    ...['copy-pages', 'add-files', 'blank-page', 'note-page', 'searchable'].map((id) => item(id)),
     '-',
-    { label: 'Copy with source', key: 'Ctrl+Shift+C', disabled: !selectedParts(container, 'marker').length, run: copyWithSource },
-    { label: 'Study summary…', run: openSummary },
-    { label: 'Test yourself', run: testYourself },
-    { label: 'Cover the answers', key: 'C', checked: covers.editing, run: coverAnswers },
-    covers.boxes.length && { label: 'Cover all again', disabled: !covers.anyOpen, run: () => covers.showAll(false) },
+    ...['read', 'copy-source', 'summary', 'test', 'cover'].map((id) => item(id)),
+    covers.boxes.length && item('cover-all'),
     '-',
-    { label: 'Back to where a link was', key: 'Alt+←', disabled: !trail.length, run: goBack },
-    { label: 'Document details', run: showDetails },
-    { label: 'Keyboard shortcuts', key: 'F1', run: showKeys },
+    item('back'),
+    item('details'),
+    '-',
+    { label: 'Commands…', key: 'Ctrl+K', run: host.showCommands },
+    { label: 'Settings…', key: 'Ctrl+,', run: host.showSettings },
+    item('keys'),
   ],
   $('more-menu'),
 );
-new Menu(() => [{ label: 'Add PDFs or images…', run: insertFiles }, { label: 'Add a blank page', run: insertBlank }, { label: 'Add a note page…', run: addNotePage }], $('put-in'));
+new Menu(() => ['add-files', 'blank-page', 'note-page'].map((id) => item(id)), $('put-in'));
 const sheetMenu = new Menu(() => [
-  { label: 'Turn left', run: () => turn(-90) },
-  { label: 'Turn right', run: () => turn(90) },
+  item('turn-left', { label: 'Turn left' }),
+  item('turn-right', { label: 'Turn right' }),
   '-',
   { label: 'Copy to a new PDF', run: () => pullOut(rail.selection) },
-  { label: 'Add PDFs or images after…', run: insertFiles },
-  { label: 'Add a blank page after', run: insertBlank },
-  { label: 'Add a note page after…', run: addNotePage },
+  item('add-files', { label: 'Add PDFs or images after…' }),
+  item('blank-page', { label: 'Add a blank page after' }),
+  item('note-page', { label: 'Add a note page after…' }),
   '-',
-  { label: 'Delete', key: 'Del', disabled: rail.selection.length >= doc.numPages, run: () => removePages(rail.selection) },
+  item('delete-pages', { label: 'Delete' }),
 ]);
 
 $('save').addEventListener('click', save);
 $('print').addEventListener('click', print);
+$('read-aloud').addEventListener('click', () => host.toggleReading());
 $('find').addEventListener('click', () => (findBar.isOpen ? findBar.close() : findBar.open()));
 
 async function showDetails() {
@@ -1219,15 +1313,18 @@ async function showDetails() {
 
 function showKeys() {
   const keys = {
+    'All commands': 'Ctrl+K',
     'Open a PDF': 'Ctrl+O',
     'Next or previous document': 'Ctrl+Tab, Ctrl+Shift+Tab',
     'Close document': 'Ctrl+W',
+    'Reopen a closed document': 'Ctrl+Shift+T',
     Save: 'Ctrl+S',
     Print: 'Ctrl+P',
     'Find, next, previous': 'Ctrl+F, F3, Shift+F3',
     'Search a folder': 'Ctrl+Shift+F',
     'Undo, redo': 'Ctrl+Z, Ctrl+Y',
     'Copy selected text with its source': 'Ctrl+Shift+C',
+    'Read aloud, pause, go on': settings.speechKey,
     'Zoom in or out': 'Ctrl++, Ctrl+−, Ctrl+wheel',
     'Fit page, actual size, fit width': 'Ctrl+0, Ctrl+1, Ctrl+2',
     'Select, text, stamp, sign': 'V, T, M, S',
@@ -1238,13 +1335,15 @@ function showKeys() {
     'Cover the answers': 'C',
     'While covering: remove or move a box': 'Del, arrows',
     'Page rail': 'F4',
+    'Back to where a link was, forward again': 'Alt+←, Alt+→',
     'Move the selected pages (in the rail)': 'Alt+↑, Alt+↓',
     'Full screen': 'F11',
     'Two documents side by side': 'F8',
     'Go to the other half': 'F6',
+    Settings: 'Ctrl+,',
   };
   const list = el('dl', { class: 'details' });
-  for (const [name, value] of Object.entries(keys)) list.append(el('dt', {}, name), el('dd', {}, value));
+  for (const [name, value] of Object.entries(keys)) if (value) list.append(el('dt', {}, name), el('dd', {}, value));
   ask({ title: 'Keyboard shortcuts', content: list, buttons: [{ label: 'Close', value: null, kind: 'primary' }] });
 }
 
@@ -1311,8 +1410,18 @@ async function perform(text, job) {
 /* ---------- keyboard ---------- */
 
 function goBack() {
-  const page = trail.pop();
-  if (!page) return;
+  if (!trail.length) return;
+  ahead.push(pdfViewer.currentPageNumber);
+  goAgain(trail.pop());
+}
+
+function goForward() {
+  if (!ahead.length) return;
+  trail.push(pdfViewer.currentPageNumber);
+  goAgain(ahead.pop());
+}
+
+function goAgain(page) {
   pdfViewer.currentPageNumber = page;
   // PDF.js focuses the page a link led to once its text is drawn, and the focus scrolls
   // there. If that comes after going back, return again, unless the reader moved on.
@@ -1342,6 +1451,13 @@ function redo() {
   else redoPages();
 }
 
+/** The one shortcut that can be changed: 'Ctrl+Shift+U' or 'F9'. */
+function isSpeechKey({ key, ctrlKey, shiftKey, altKey }) {
+  if (!settings.speechKey) return false;
+  const parts = settings.speechKey.split('+');
+  return parts.at(-1).toLowerCase() === key.toLowerCase() && parts.includes('Ctrl') === ctrlKey && parts.includes('Shift') === shiftKey && parts.includes('Alt') === altKey;
+}
+
 const withCtrl = {
   s: (event) => (event.shiftKey ? saveAs() : save()),
   p: print,
@@ -1360,9 +1476,9 @@ const plain = { v: 'select', h: 'marker', u: 'underline', k: 'strike', d: 'pen',
 function onKey(event) {
   if (event.isComposing) return;
   if (document.querySelector('dialog[open]')) {
-    // A question doesn't stop you from going to another document, or from closing one that is still locked.
+    // A question doesn't stop you from going to another document, or from closing one that is still locked, or bringing one back.
     const key = event.key.toLowerCase();
-    if (key === 'f6' || (event.ctrlKey && !event.altKey && (['tab', 'pagedown', 'pageup'].includes(key) || (!doc && ['w', 'f4'].includes(key))))) host.shortcut(event);
+    if (key === 'f6' || (event.ctrlKey && !event.altKey && (['tab', 'pagedown', 'pageup'].includes(key) || (!doc && (['w', 'f4'].includes(key) || (key === 't' && event.shiftKey)))))) host.shortcut(event);
     return;
   }
   if (container.inert && !event.ctrlKey && !event.altKey && event.key.length === 1) return;
@@ -1386,6 +1502,11 @@ function onKey(event) {
   // While a file is still being read, or can't be, there is no page to present. The way back stays.
   if (!doc && host.isFullScreen() && ['Escape', 'F11'].includes(event.key)) blad.setFullScreen(false);
   if (host.shortcut(event)) return;
+  if (doc && !isTyping(event.target) && isSpeechKey(event)) {
+    event.preventDefault();
+    host.toggleReading();
+    return;
+  }
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   const typing = isTyping(event.target);
   let run;
@@ -1398,6 +1519,7 @@ function onKey(event) {
     if ((key === 'y' || (key === 'z' && event.shiftKey)) && !typing && (tools.current === 'select' || !editState.hasSomethingToRedo)) run = redo;
   } else if (event.altKey) {
     if (key === 'ArrowLeft') run = goBack;
+    if (key === 'ArrowRight') run = goForward;
   } else {
     run = {
       F1: showKeys,
@@ -1425,7 +1547,9 @@ window.addEventListener('keydown', (event) => {
 /* ---------- full screen: one page at a time, nothing else ---------- */
 
 let before = null;
-const presenting = () => document.body.classList.contains('presenting');
+function presenting() {
+  return document.body.classList.contains('presenting');
+}
 
 function present(on) {
   if (!doc || on === presenting()) return;
@@ -1480,11 +1604,17 @@ window.addEventListener('drop', (event) => {
 /* ---------- start ---------- */
 
 function applySettings(next) {
+  const mark = ['speechMark', 'speechWords'].some((key) => next[key] !== settings[key]);
+  if (next.speechSkip !== settings.speechSkip) queueMicrotask(() => reader.reset());
   // Where the rail would lie over the page, only the button there opens it.
   if (next.rail !== settings.rail && !isNarrow()) showRail(next.rail, false);
   settings = next;
   wear(document.documentElement, settings);
   document.body.classList.toggle('dark-pages', settings.darkPages);
+  document.documentElement.style.setProperty('--speech', settings.speechColour);
+  document.documentElement.style.setProperty('--speech-strength', settings.speechStrength);
+  if (mark) reader.redraw();
+  if (!$('read-aloud').title.includes('(')) $('read-aloud').title = `Read aloud${settings.speechKey ? ` (${settings.speechKey})` : ''}`;
   sizeRail(settings.railWidth);
 }
 
@@ -1523,6 +1653,7 @@ const api = {
     rail.destroy();
     pdfViewer.setDocument(null);
     task?.destroy();
+    reader.clear();
   },
   rememberView,
   /** Go to a page that a search of a folder found, with the words marked there. */
@@ -1537,10 +1668,47 @@ const api = {
   },
   /** The user is done with this document, saved or not. If it never opened, a copy from before a crash stays. */
   forget: () => doc && safety.stop(),
+  viewState,
+  /** What can be done with this document now, for the window with all commands. */
+  commands: () =>
+    doc
+      ? Object.entries(COMMANDS).map(([id, { label, key, group, icon: image, words, on, off, run, first }]) => ({ id: `doc.${id}`, label, weight: first ? 0.1 : 0, key: typeof key === 'function' ? key() : key, group, icon: image, words, checked: on?.(), disabled: off?.() || false, run }))
+      : [],
+  /** The bookmarks as one list: [{ label, about, run }]. */
+  async bookmarks() {
+    const list = [];
+    const add = (items, above) => {
+      for (const one of items ?? []) {
+        if (one.url || one.dest) list.push({ label: one.title, about: above.join(' › '), icon: 'bookmark', group: 'Bookmark', run: () => (clearPage(), one.url ? window.open(one.url) : linkService.goToDestination(one.dest)) });
+        add(one.items, [...above, one.title]);
+      }
+    };
+    add(await doc?.getOutline(), []);
+    return list;
+  },
+  /** A page by its number, or by what is printed on it. Null when there is no such page. */
+  findPage(text) {
+    if (!doc) return null;
+    const labelled = labels?.indexOf(text) ?? -1;
+    const number = labelled >= 0 ? labelled + 1 : Number(text);
+    return Number.isInteger(number) && number >= 1 && number <= doc.numPages ? { number, pages: doc.numPages, go: () => (pdfViewer.currentPageNumber = number) } : { pages: doc.numPages };
+  },
+  /** What the player does with this document: 'playing', 'paused', 'stopped', or null. */
+  onReading(state) {
+    const button = $('read-aloud');
+    button.setAttribute('aria-pressed', String(Boolean(state) && state !== 'stopped'));
+    button.title = `${state === 'playing' ? 'Pause reading' : 'Read aloud'}${settings.speechKey ? ` (${settings.speechKey})` : ''}`;
+  },
+  reading: reader,
+  hasScans: async () => Boolean(doc) && hasScans(),
+  makeSearchable,
+  askPages,
+  /** It wasn't available before. Perhaps it is now. */
+  again: () => asleep && start(),
   onSettings: applySettings,
   onShow() {
     if (host.isAsking()) return; // The window has a question of its own.
-    (document.querySelector('dialog[open]')?.querySelector('textarea, input, .primary') ?? container).focus({ preventScroll: true });
+    (document.querySelector('dialog[open]')?.querySelector('textarea, input, .primary') || (asleep && $('state').querySelector('.primary')) || container).focus({ preventScroll: true });
   },
   /** There is a question in this document that has to be answered first. */
   isAsking: () => Boolean(document.querySelector('dialog[open]')),
@@ -1581,14 +1749,32 @@ matchMedia('(max-width: 700px)').addEventListener('change', ({ matches }) => {
 // Until there is a document, there is nothing for the buttons to work on.
 const controls = [document.querySelector('.toolbar'), $('rail')];
 for (const part of controls) part.inert = true;
-const { data } = file;
 host.ready(api);
-try {
-  const outcome = await open(data, file.view ?? {});
-  if (outcome === 'canceled') {
-    if (!gone) host.close();
-  } else {
-    $('state').hidden = true;
+await start();
+
+async function start() {
+  const state = $('state');
+  document.body.classList.remove('failed');
+  state.hidden = false;
+  state.replaceChildren('Opening…');
+  if (asleep) loaded = new Promise((resolve) => (arrive = resolve));
+  asleep = false;
+  try {
+    const got = await host.load();
+    if (gone) return;
+    if (!got.ok) return unavailable(got);
+    const outcome = await open(got.data, file.view ?? {});
+    if (outcome === 'canceled') {
+      if (gone) return;
+      // Someone who opened it changed their mind. One that was open the last time stays, still locked.
+      if (!file.lazy) return host.close();
+      return unavailable({ title: `${file.name} is protected`, message: 'It opens with its password. Blad never keeps passwords.', again: 'Enter the password' });
+    }
+    state.hidden = true;
+    if (file.view?.rail) {
+      if (!isNarrow()) showRail(file.view.rail.open, false);
+      rail.show(file.view.rail.panel);
+    }
     await covers.load(doc.numPages);
     for (const part of controls) part.inert = false;
     if (host.isActive()) api.onShow();
@@ -1599,14 +1785,37 @@ try {
     // Opened while the window was in full screen already.
     if (host.isActive() && host.isFullScreen()) present(true);
     arrive(true);
+    host.opened();
+  } catch (error) {
+    arrive(false);
+    host.opened();
+    console.error(error);
+    document.body.classList.add('failed');
+    state.replaceChildren(
+      el('strong', {}, 'This PDF can’t be opened'),
+      el('p', {}, error instanceof pdfjs.InvalidPDFException ? 'The file is damaged or incomplete. If you downloaded it, try downloading it again.' : error.message),
+      el('button', { type: 'button', class: 'button', onclick: () => host.close() }, 'Close'),
+    );
   }
-} catch (error) {
+}
+
+/** The file isn't there, or is locked. The tab keeps its place, and the document comes when it can. */
+function unavailable({ title = `${file.name} isn’t available`, message, missing, again = 'Try again' }) {
   arrive(false);
-  console.error(error);
+  host.opened({ waiting: true });
+  asleep = true;
   document.body.classList.add('failed');
+  const button = (label, run, kind = '') => el('button', { type: 'button', class: `button ${kind}`, onclick: run }, label);
+  const first = button(again, start, missing ? '' : 'primary');
+  const locate = async () => {
+    const outcome = await host.locate();
+    if (outcome === 'moved') start();
+  };
   $('state').replaceChildren(
-    el('strong', {}, 'This PDF can’t be opened'),
-    el('p', {}, error instanceof pdfjs.InvalidPDFException ? 'The file is damaged or incomplete. If you downloaded it, try downloading it again.' : error.message),
-    el('button', { type: 'button', class: 'button', onclick: () => host.close() }, 'Close'),
+    el('strong', {}, title),
+    el('p', {}, message),
+    el('p', { class: 'where' }, file.path),
+    el('div', { class: 'state-actions' }, missing ? button('Show where it is…', locate, 'primary') : null, first, button('Close this tab', () => host.close())),
   );
+  if (host.isActive() && !host.isAsking()) $('state').querySelector('.primary').focus({ preventScroll: true });
 }

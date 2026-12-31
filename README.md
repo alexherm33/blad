@@ -4,7 +4,7 @@ A PDF reader for Windows without ads, accounts or tracking. The only thing Blad 
 
 ## Install
 
-Download `Blad-Setup-1.13.0.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. After that Blad keeps itself up to date (see [Updates](#updates)). A version without that, older than 1.7.0, is updated by closing Blad and running the new installer. Your settings, recent files and signatures stay.
+Download `Blad-Setup-2.0.0.exe` from [Releases](https://github.com/alexherm33/blad/releases/latest) and run it. (**Code > Download ZIP** only holds the source code.) It installs for your Windows account only, so no administrator password is needed. After that Blad keeps itself up to date (see [Updates](#updates)). A version without that, older than 1.7.0, is updated by closing Blad and running the new installer. Your settings, recent files and signatures stay.
 
 The installer is not signed with a paid certificate, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
@@ -16,6 +16,11 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 |---|---|
 | Read | Tabs, search, bookmarks, links, zoom, two pages side by side, full screen, dark pages. Reopens a file where you left off. |
 | Table of contents | Click any line of a table of contents to go to its page, also when the PDF has no links there. |
+| Read aloud | Reads a document to you with the voices of Windows, sentence by sentence, without internet. |
+| Go on where you left off | Opens your documents again the way they were, if you want that. |
+| Closed tabs | **Ctrl+Shift+T** brings back a tab you closed, at the same page. |
+| Pinned documents | Keeps the PDFs you use often at the top of the home screen. |
+| Find any command | **Ctrl+K** opens a search box for everything Blad can do. |
 | Search a folder | Finds a word in all PDFs of a folder, such as your course notes, and opens the right page. |
 | Side by side | Two PDFs next to each other, each with its own tools and page. |
 | Mark up | Highlight, underline and strike out text. Draw by hand or with lines, arrows and boxes. Type on the page, add images, attach notes to marks. |
@@ -38,6 +43,30 @@ Marks are saved as standard PDF annotations, so other readers show them and you 
 ### Table of contents
 
 Many PDFs list their chapters without links, or link only some of the lines. Blad finds those lines itself: click the title, the dots or the page number, and **Alt+Left** takes you back. The links are only on screen; your file stays as it is.
+
+### Read aloud
+
+Click the speaker at the top right, press **Ctrl+Shift+U**, or select some text and right-click it. Blad reads on from what is on the screen, or only what you selected, and marks the sentence and the word it is at. In the small player you can pause, go a sentence or a paragraph back or forward, choose a voice and a speed from 0.5 to 3 times, read only some pages, and let it stop after a while. Drag the player where you like, or make it smaller.
+
+It goes on when you minimise Blad or look at another tab. Page numbers and lines that come back at the top or bottom of every page are skipped, and columns are read one after the other. A scan has no text to read until you [make it searchable](#search-in-scans).
+
+Blad only uses voices that are installed on your computer, so nothing you read is sent anywhere. Voices that need the internet are not in the list. No voice for your language? Add one in the speech settings of Windows; **Settings > Reading aloud** has a link. Not every voice says which word it is at; then only the sentence is marked.
+
+### Go on where you left off
+
+Blad starts with the home screen. Under **Settings > General** you can let it open the documents of last time instead, open your pinned documents, or ask each time. Tabs come back in the same order, each at its page, zoom, rotation and sidebar, and two documents side by side come back side by side. Only the document on the screen is loaded at once; the others follow when you click them. **Restore the last session** is also on the home screen.
+
+If a file has been moved, its tab stays, and you can show Blad where it is now. Passwords are never kept, so a protected PDF asks for its password again.
+
+**Ctrl+Shift+T** opens the tab you closed last, and again for the one before. **Recently closed** on the home screen lists the last 25. Changes that you chose not to save don't come back.
+
+### Pinned documents
+
+Pin a document with the pin in the recent list, by right-clicking its tab, or with **More > Pinned to the home screen**. Drag the pinned documents into the order you like, or sort them by name or by when you opened them. With **F2** you give one a name of your own; the file keeps its name. A PDF stays where it is, and clearing the recent list doesn't remove a pin.
+
+### Find any command
+
+Press **Ctrl+K** and type what you want: `highlight`, `merge` or `night` all find something, also with a typing error. Start with `@` for open documents, `*` for pinned ones, `#` for bookmarks, `:45` for page 45 and `>` for commands only. What you use often moves up.
 
 ### Side by side
 
@@ -140,6 +169,8 @@ Built on Electron, [PDF.js](https://mozilla.github.io/pdf.js/), [pdf-lib](https:
 - `src/renderer/scenes.js` lets the graphics card draw the themes that really move, each described in its own `scene-*.js`. Without a usable graphics card they show a still picture. `node build/earth.mjs` rolls the picture of Earth out again into land and clouds, to wrap around the globe. `node build/photos.mjs mountains aurora bay noise`, and then `still-mountains still-aurora`, cuts the pictures of Mountains, Northern lights and Golden Gate into layers again. `node build/paintings.mjs blossom lake town canal bay` makes the pictures and movement maps from `build/paintings` again.
 - `src/renderer/viewer` is one document. `safety.js` makes the recovery copies, `ocr.js` reads scans. `selecting.js` lets the text selection follow the mouse and draws it. `marks.js` finds the words under every highlight, for the study summary in `study.js` and the test in `quiz.js`. `pages.js` changes pages, `appearance.js` draws text boxes with letters PDF.js can’t write, and `proof.js` checks that what was saved can be read back.
 
-Settings, the recent files list and saved signatures (encrypted for your Windows account) are in `%APPDATA%\Blad`.
+- `src/main/library.js` remembers the last session, closed tabs, pinned documents and where reading aloud stopped. `src/renderer/speech.js` is the player, `speech-text.mjs` turns a page into sentences, and `viewer/reading.js` marks them. `src/renderer/palette.js` is the window behind Ctrl+K; its commands are the same ones as in the menus (`COMMANDS` in `viewer.js` and `windowCommands` in `shell.js`).
+
+Settings, the recent files list and saved signatures (encrypted for your Windows account) are in `%APPDATA%\Blad`. So are `session.json` (with the one before it in `session.previous.json`), `closed.json`, `pinned.json`, `habits.json` and the pictures in `thumbnails`. They hold where files are and where you were in them, never their text; only the pictures show a first page. **Settings > Privacy** clears each of them.
 
 If `npm run dist` stops with `spawn EPERM`, Windows refused to start the freshly built program, most likely because a virus scanner was still checking it. Wait a moment and run it again.

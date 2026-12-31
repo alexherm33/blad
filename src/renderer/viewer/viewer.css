@@ -47,6 +47,7 @@ body { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
 @media (max-width: 880px) {
   .toolbar { column-gap: 6px; padding-inline: 6px; }
   .toolbar .group { gap: 0; }
+  .toolbar .group.last { margin-left: auto; }
 }
 
 /* ---------- options of the active tool ---------- */
@@ -166,6 +167,16 @@ body[data-tool="select"] .container:focus-visible { box-shadow: none; }
 .selected-text path { fill: rgb(0 90 255 / 0.24); }
 .dark-pages .selected-text path { fill: rgb(96 156 255 / 0.42); }
 /* One pointer for the whole drag, also over the white between words. */
+/* What is being read aloud. It lies over the page and is never part of it. */
+.speaking { position: absolute; inset: 0; z-index: 1; pointer-events: none; mix-blend-mode: multiply; forced-color-adjust: none; }
+.speaking i { position: absolute; border-radius: 2px; }
+.speaking .sentence { background: color-mix(in srgb, var(--speech) calc(var(--speech-strength) * 100%), transparent); }
+.speaking .word { background: color-mix(in srgb, var(--speech) calc(var(--speech-strength) * 60% + 40%), transparent); box-shadow: 0 2px 0 color-mix(in srgb, var(--speech) 60%, #000); }
+/* On dark pages the letters are light: there the colour lies under them, so to say. */
+.dark-pages .speaking { mix-blend-mode: normal; }
+.dark-pages .speaking .sentence { background: color-mix(in srgb, var(--speech) calc(var(--speech-strength) * 60%), transparent); }
+.dark-pages .speaking .word { background: color-mix(in srgb, var(--speech) calc(var(--speech-strength) * 60%), transparent); box-shadow: 0 2px 0 var(--speech); }
+
 .textLayer.selecting, .textLayer.selecting .endOfContent { cursor: text; }
 /* Buttons that PDF.js puts on marks are laid out for the browser's own button text size. */
 .pdfViewer button { font: 13.333px / normal var(--font); }
@@ -222,6 +233,8 @@ body[data-tool="draw"] .annotationEditorLayer .inkEditor:not(.selectedEditor, .r
 .state { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; background: var(--state-bg); text-align: center; }
 .state strong { font: 600 var(--text-l) / 1.3 var(--font-large); }
 .state p { margin: 0 0 8px; max-width: 46ch; }
+.state .where { max-width: 70ch; color: var(--ink-soft); font-size: var(--text-s); overflow-wrap: anywhere; user-select: text; }
+.state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .failed .toolbar, .failed .rail { opacity: 0.45; }
 .state.small { inset: 14px 0 auto; width: fit-content; max-width: 50%; margin-inline: auto; padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--window-bg); box-shadow: 0 6px 18px var(--shade); }
 .toast { position: absolute; bottom: 20px; left: 50%; z-index: 6; translate: -50% 0; display: flex; align-items: center; gap: 14px; max-width: calc(100% - 40px); padding: 9px 16px; border-radius: 6px; background: var(--ink); color: var(--bar); }
@@ -234,13 +247,6 @@ body[data-tool="draw"] .annotationEditorLayer .inkEditor:not(.selectedEditor, .r
 
 /* ---------- menus, notes, dialogs ---------- */
 
-.menu { position: fixed; inset: auto; margin: 0; min-width: 230px; max-height: calc(100vh - 16px); padding: 5px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--window-bg); color: var(--ink); box-shadow: 0 8px 26px var(--shade); }
-.menu button { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: 100%; min-height: 32px; padding: 4px 10px 4px 28px; border: 0; border-radius: var(--radius); background: none; text-align: left; cursor: pointer; }
-.menu button:hover, .menu button:focus-visible { background: var(--accent-wash); outline: 0; }
-.menu button:disabled { opacity: 0.45; background: none; cursor: default; }
-.menu button[aria-checked="true"] span::before { content: "✓"; position: absolute; margin-left: -18px; }
-.menu kbd { color: var(--ink-soft); font: var(--text-s) var(--font); }
-.menu hr { margin: 5px 8px; border: 0; border-top: 1px solid var(--line); }
 
 .note-dialog { position: fixed; margin: 0; width: 300px; padding: 12px; }
 .note-dialog::backdrop { background: transparent; }

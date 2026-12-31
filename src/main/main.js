@@ -8,6 +8,8 @@ const path = require('node:path');
 const { pdfPathsFromArgv, readPdf, writeAtomic, explain, JsonStore } = require('./files.js');
 const { findCovers, keepCovers } = require('./covers.js');
 const { listFolder, readInFolder } = require('./folder.js');
+const { isPdfPath, cleanView, SessionStore, ClosedTabs, Pins, Habits, Thumbnails, statOf } = require('./library.js');
+const { PUBLIC_SETTINGS, SETTING_DEFAULTS, cleanSettings } = require('./settings.js');
 const { RecoveryStore } = require('./recovery.js');
 const { usableBounds } = require('./bounds.js');
 const { FocusTimer, timerNews } = require('./timer.js');
@@ -70,6 +72,11 @@ let queuedPaths = [];
 let settings;
 let recents;
 let covers;
+let sessions;
+let closedTabs;
+let pins;
+let habits;
+let thumbnails;
 let recovery;
 let timer;
 let updater;
@@ -122,7 +129,9 @@ async function start() {
     timer: null,
     autoUpdate: true,
     reopen: null,
+    ...SETTING_DEFAULTS,
   }).load();
+  Object.assign(settings.data, SETTING_DEFAULTS, cleanSettings(settings.data));
   timer = new FocusTimer(settings.data.timer, showTimer);
   powerMonitor.on('resume', () => timer.check());
   recovery = new RecoveryStore(path.join(userData, 'recovery'));
@@ -130,6 +139,11 @@ async function start() {
   if (!Array.isArray(recents.data.files)) recents.data.files = [];
   covers = await new JsonStore(path.join(userData, 'covers.json'), { files: [] }).load();
   if (!Array.isArray(covers.data.files)) covers.data.files = [];
+  sessions = await new SessionStore(path.join(userData, 'session.json')).load();
+  closedTabs = await new ClosedTabs(path.join(userData, 'closed.json')).load({ remember: settings.data.rememberClosed, limit: settings.data.closedLimit });
+  pins = await new Pins(path.join(userData, 'pinned.json')).load();
+  habits = await new Habits(path.join(userData, 'habits.json')).load();
+  thumbnails = new Thumbnails(path.join(userData, 'thumbnails'));
   nativeTheme.themeSource = theme().scheme ?? 'system';
 
   protocol.handle('app', serve);
@@ -151,7 +165,8 @@ async function start() {
   if (reopen) {
     settings.data.reopen = null;
     await settings.flush();
-    queuedPaths.push(...(await savedFiles(reopen)));
+    // When Blad goes on where it stopped, the session has them, with more about them.
+    if (settings.data.startup !== 'continue') queuedPaths.push(...(await savedFiles(reopen)));
   }
   queuedPaths.push(...pdfPathsFromArgv(process.argv.slice(1), process.cwd()));
   createWindow();
@@ -289,7 +304,7 @@ function showThemeInTitleBar() {
 nativeTheme.on('updated', showThemeInTitleBar);
 
 app.on('window-all-closed', async () => {
-  await Promise.all([settings?.flush(), recents?.flush(), covers?.flush()]);
+  await Promise.all([settings, recents, covers, sessions, closedTabs, pins, habits].map((store) => store?.flush()));
   app.quit();
 });
 
@@ -338,14 +353,19 @@ handle('files:read', async (file, { remember = true } = {}) => {
     const { data, mtimeMs } = await readPdf(full);
     writable.add(full);
     const known = recents.data.files.find((entry) => samePath(entry.path, full));
-    if (remember) touchRecent(full);
+    const pinned = pins.find(full)?.view;
+    if (remember) {
+      touchRecent(full);
+      pins.note(full, { opened: Date.now() });
+    }
     return {
       ok: true,
       path: full,
       name: path.basename(full),
       data,
       mtimeMs,
-      view: known ? { page: known.page, scale: known.scale } : null,
+      // A pinned document opens just as it was left. The page rail is as it is everywhere.
+      view: pinned ? { ...pinned, rail: undefined } : known ? { page: known.page, scale: known.scale } : null,
     };
   } catch (error) {
     return { ok: false, missing: error.code === 'ENOENT', name: path.basename(full), message: explain(error) };
@@ -438,7 +458,8 @@ handle('recents:clear', () => {
   app.clearRecentDocuments();
   recents.changed();
 });
-handle('recents:view', (file, { page, pages, scale }) => {
+handle('recents:view', (file, { page, pages, scale, view }) => {
+  pins.note(file, { view: { ...view, page, pages, scale } });
   const entry = recents.data.files.find((known) => samePath(known.path, file));
   if (!entry) return;
   Object.assign(entry, { page, pages, scale });
@@ -466,19 +487,122 @@ handle('recovery:read', async (id) => {
   return copy;
 });
 
-const PUBLIC_SETTINGS = ['theme', 'movingBackground', 'darkPages', 'rail', 'railWidth', 'splitAt', 'defaultZoom', 'stamps', 'scanLanguages', 'colourNames', 'summaryOrder', 'autoUpdate', 'paper'];
+/* What was open, closed and pinned */
+
+/** Everything the window needs to know when it starts. `mode` says what to do with it. */
+handle('session:start', async () => {
+  sessions.turn();
+  const session = sessions.previous;
+  const wanted = settings.data.startup;
+  if (wanted === 'home') return { mode: 'home', session };
+  if (wanted === 'pinned') return { mode: (await sessions.begin()) ? 'pinned' : 'home', session, files: pins.files.map((entry) => ({ path: entry.path, view: entry.view })) };
+  if (!session || sessions.emptied) return { mode: 'home', session };
+  if (wanted === 'ask') return { mode: 'ask', session };
+  // It didn't get through this twice, so one of the documents may be the cause.
+  return (await sessions.begin()) ? { mode: 'continue', session } : { mode: 'ask', session, stuck: true };
+});
+handle('session:save', (state) => sessions.save(state));
+handle('session:settled', () => sessions.settled());
+
+handle('closed:list', () => closedTabs.files.map((entry) => ({ ...entry, name: path.basename(entry.path), dir: path.dirname(entry.path) })));
+handle('closed:add', (entry) => closedTabs.add(entry));
+handle('closed:remove', (id) => closedTabs.remove(id));
+
+// Both without looking at the disk: a drive that is gone can take long to say so.
+handle('pins:list', () => pins.files.map(({ path: file, label, view, opened, pinned }) => ({ path: file, label, view, opened, pinned, name: path.basename(file), dir: path.dirname(file) })));
+handle('pins:paths', () => pins.files.map((entry) => entry.path));
+/** Is it still there? Only for files that are pinned. */
+handle('pins:look', async (file) => {
+  const stats = isPdfPath(file) && pins.find(file) ? await statOf(file) : null;
+  return { there: Boolean(stats), mtimeMs: stats?.mtimeMs ?? null, size: stats?.size ?? null };
+});
+handle('pins:add', (file) => {
+  const known = recents.data.files.find((entry) => isPdfPath(file) && samePath(entry.path, file));
+  return pins.add(file, { view: known && cleanView(known), opened: known?.opened });
+});
+handle('pins:remove', async (file) => {
+  pins.remove(file);
+  await thumbnails.remove(file);
+});
+handle('pins:order', (paths) => pins.order(paths));
+handle('pins:rename', (file, label) => pins.rename(file, label));
+
+/** The user shows where a document went. Every list in which it was gets the new place. */
+handle('files:locate', async (file) => {
+  if (!isPdfPath(file)) return null;
+  const result = await dialog.showOpenDialog(win, {
+    title: `Where is ${path.basename(file)}?`,
+    buttonLabel: 'Use this file',
+    defaultPath: path.dirname(file),
+    filters: PDF_FILTER,
+    properties: ['openFile'],
+  });
+  const to = result.canceled ? null : result.filePaths[0];
+  if (!to) return null;
+  sessions.relink(file, to);
+  closedTabs.relink(file, to);
+  await pins.relink(file, to);
+  const { files } = recents.data;
+  const entry = files.find((known) => samePath(known.path, file));
+  if (entry && !files.some((known) => samePath(known.path, to))) entry.path = to;
+  else recents.data.files = files.filter((known) => !samePath(known.path, file) || samePath(file, to));
+  recents.changed();
+  return to;
+});
+
+/* Small pictures of pinned documents. Only of files that are pinned, and only while the user wants them. */
+const mayPicture = (file) => settings.data.pinnedPreviews && isPdfPath(file) && Boolean(pins.find(file));
+handle('thumbs:get', (file, mtimeMs) => (mayPicture(file) ? thumbnails.get(file, mtimeMs) : null));
+handle('thumbs:set', async (file, mtimeMs, data) => {
+  if (mayPicture(file) && Number.isFinite(mtimeMs) && data instanceof Uint8Array) await thumbnails.set(file, mtimeMs, data);
+});
+
+handle('speech:place', (file) => (settings.data.speechResume && isPdfPath(file) ? habits.spokenIn(file) : null));
+handle('speech:keep', (file, place) => {
+  if (isPdfPath(file) && (settings.data.speechResume || !place)) habits.speak(file, place);
+});
+handle('commands:used', () => habits.commands);
+handle('commands:use', (id) => {
+  if (settings.data.rememberCommands) habits.use(id);
+});
+
+/** One thing at a time, as the user asked. The documents themselves are never touched. */
+const FORGET = {
+  sessions: () => sessions.clear(),
+  closed: () => closedTabs.clear(),
+  places: async () => {
+    for (const entry of recents.data.files) for (const key of ['page', 'pages', 'scale']) delete entry[key];
+    await Promise.all([recents.flush(), pins.forgetPlaces()]);
+  },
+  spoken: () => habits.clear('spoken'),
+  thumbnails: () => thumbnails.clear(),
+  commands: () => habits.clear('commands'),
+};
+handle('privacy:forget', async (what) => {
+  if (!Object.hasOwn(FORGET, what)) return false;
+  await FORGET[what]();
+  return true;
+});
+
 // The folder to search is only told to the window. Picking it is the one way to change it.
 handle('settings:get', () => Object.fromEntries([...PUBLIC_SETTINGS, 'searchFolder'].map((key) => [key, settings.data[key]])));
 handle('settings:set', (changes) => {
+  const sound = cleanSettings(changes);
   // The divider's place is a share of the window.
   if ('splitAt' in changes && !(changes.splitAt > 0 && changes.splitAt < 1)) delete changes.splitAt;
   if ('paper' in changes && !['lined', 'squared'].includes(changes.paper)) delete changes.paper;
+  for (const key of Object.keys(SETTING_DEFAULTS)) delete changes[key];
+  Object.assign(changes, sound);
   for (const key of PUBLIC_SETTINGS) if (key in changes) settings.data[key] = changes[key];
   if ('theme' in changes) {
     nativeTheme.themeSource = theme().scheme ?? 'system';
     showThemeInTitleBar(); // Between two dark themes Windows itself notices no change.
   }
   if ('autoUpdate' in changes) lookForUpdates();
+  if ('rememberClosed' in changes || 'closedLimit' in changes) closedTabs.set({ remember: settings.data.rememberClosed, limit: settings.data.closedLimit });
+  if (changes.pinnedPreviews === false) thumbnails.clear();
+  if (changes.speechResume === false) habits.clear('spoken');
+  if (changes.rememberCommands === false) habits.clear('commands');
   settings.changed();
 });
 
@@ -504,7 +628,7 @@ handle('update:check', () => updater.check({ byHand: true }));
 handle('update:install', async (paths) => {
   // Written down first: the installer ends Blad soon after it starts.
   settings.data.reopen = await savedFiles(paths);
-  await Promise.all([settings.flush(), covers.flush()]);
+  await Promise.all([settings, covers, recents, sessions, closedTabs, pins, habits].map((store) => store.flush()));
   const result = await updater.install();
   if (!result.ok) {
     settings.data.reopen = null;
@@ -610,4 +734,5 @@ handle('window:close-confirmed', () => {
   win.close();
 });
 handle('system:default-apps', () => shell.openExternal('ms-settings:defaultapps'));
+handle('system:speech', () => shell.openExternal('ms-settings:speech'));
 handle('system:about', () => ({ version: app.getVersion(), packaged: app.isPackaged }));

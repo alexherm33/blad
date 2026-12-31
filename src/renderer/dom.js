@@ -26,7 +26,9 @@ export function ask({ title, text, buttons, content }) {
     if (field) {
       field.autofocus = true;
       field.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && !event.isComposing) actions.querySelector('.primary')?.click();
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault(); // Or the same key presses the button that gets the focus back.
+        actions.querySelector('.primary')?.click();
       });
     }
     const actions = el('div', { class: 'actions' });
