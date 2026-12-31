@@ -29,7 +29,7 @@ test('a theme is chosen on the home screen and shows at once', async () => {
   assert.match(await t.page.textContent('#theme'), /Light/);
   assert.equal(await moving(), 0);
   await t.page.click('#theme');
-  assert.equal(await t.page.locator('dialog[open] .theme-tile').count(), 13);
+  assert.equal(await t.page.locator('dialog[open] .theme-tile').count(), 14);
   assert.equal(await t.page.isChecked('dialog[open] input[value=light]'), true);
   assert.equal(await t.page.isDisabled('dialog[open] .theme-moving input'), true, 'nothing to move in a plain theme');
   await t.page.click('dialog[open] .theme-tile:has-text("Nebula")');
@@ -89,11 +89,11 @@ test('the globe turns, unless the background has to stand still', async () => {
   assert.deepEqual(t.problems, []);
 });
 
-test('the mountains and the northern lights move as well, and name the photographer', async () => {
+test('the mountains and the northern lights move as well, and a photo names its photographer', async () => {
   const canvas = '.scene canvas';
   await t.page.click('#theme');
   assert.equal((await t.page.textContent('dialog[open] .theme-photo')).trim(), '');
-  for (const [name, by, x, y] of [['Mountains', 'Gabriel Garcia Marengo', 420, 640], ['Northern lights', 'Francesco Russo', 330, 60]]) {
+  for (const [name, by, x, y] of [['Mountains', 'Gabriel Garcia Marengo', 420, 640], ['Northern lights', '^\\s*$', 330, 60]]) {
     await t.page.click(`dialog[open] .theme-tile:has-text("${name}")`);
     assert.match(await t.page.textContent('dialog[open] .theme-photo'), new RegExp(by));
     await t.page.click('dialog[open] button:text-is("Done")');
@@ -111,11 +111,11 @@ test('the mountains and the northern lights move as well, and name the photograp
   assert.deepEqual(t.problems, []);
 });
 
-test('cherry blossom and the summer lake move as well, and stand still when asked', async () => {
+test('cherry blossom, the summer lake and the old town move as well, and stand still when asked', async () => {
   const canvas = '.scene canvas';
   const picture = () => t.page.evaluate(() => getComputedStyle(document.querySelector('.scene'), '::before').backgroundImage);
   await t.page.click('#theme');
-  for (const [name, id] of [['Cherry blossom', 'blossom'], ['Summer lake', 'lake']]) {
+  for (const [name, id] of [['Cherry blossom', 'blossom'], ['Summer lake', 'lake'], ['Old town', 'town']]) {
     await t.page.click(`dialog[open] .theme-tile:has-text("${name}")`);
     assert.equal(await worn(), id);
     assert.equal((await t.page.textContent('dialog[open] .theme-photo')).trim(), '');
@@ -136,6 +136,34 @@ test('cherry blossom and the summer lake move as well, and stand still when aske
   await t.page.click('dialog[open] .theme-tile:has-text("Nebula")');
   await t.page.click('dialog[open] button:text-is("Done")');
   assert.equal(await t.page.locator(canvas).count(), 0);
+  assert.deepEqual(t.problems, []);
+});
+
+test('a computer that cannot keep up gets a coarser picture, which still moves', async () => {
+  const canvas = '.scene canvas';
+  const points = () => t.page.evaluate((selector) => { const { width, height } = document.querySelector(selector); return width * height; }, canvas);
+  const choose = async (name) => {
+    await t.page.click('#theme');
+    await t.page.click(`dialog[open] .theme-tile:has-text("${name}")`);
+    await t.page.click('dialog[open] button:text-is("Done")');
+  };
+  await choose('Old town');
+  await t.page.waitForSelector(canvas);
+  const full = await points();
+  assert.ok(full >= (await t.page.evaluate(() => innerWidth * innerHeight)) * 0.99, 'as sharp as the window');
+  await t.page.evaluate(() => {
+    window.quick = window.requestAnimationFrame;
+    window.requestAnimationFrame = (draw) => setTimeout(() => draw(performance.now()), 90);
+  });
+  await until(t.page, 'a coarser picture', ([selector, before]) => { const { width, height } = document.querySelector(selector); return width * height < before; }, [canvas, full]);
+  await t.page.evaluate(() => (window.requestAnimationFrame = window.quick));
+  assert.ok((await points()) >= 0.99e6, 'but not too coarse');
+  await choose('Nebula');
+  assert.equal(await t.page.locator(canvas).count(), 0);
+  await choose('Old town');
+  await t.page.waitForSelector(canvas);
+  assert.equal(await points(), full, 'chosen again, it starts sharp');
+  await choose('Nebula');
   assert.deepEqual(t.problems, []);
 });
 

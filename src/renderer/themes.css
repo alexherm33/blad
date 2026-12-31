@@ -185,6 +185,28 @@
   --scene-small: url(/scenes/lake-small.webp);
 }
 
+/* A sunny street: sandstone and dark timber, with the green of the awnings. */
+[data-theme="town"] {
+  color-scheme: light;
+  --desk: #e6d3b3;
+  --strip: #efdfc4;
+  --bar: #fffaf1;
+  --panel: #f8eedd;
+  --raised: #ffffff;
+  --hover: #efe0c7;
+  --ink: #33231a;
+  --ink-soft: #4a3629;
+  --line: #e2d0b3;
+  --line-strong: #94785a;
+  --accent: #1d5a48;
+  --accent-wash: #d5e6d6;
+  --on-accent: #ffffff;
+  --pencil: #9e1b11;
+  --shade: rgb(66 40 20 / 0.28);
+  --scene: url(/scenes/town.webp);
+  --scene-small: url(/scenes/town-small.webp);
+}
+
 [data-theme="sea"] {
   color-scheme: dark;
   --desk: #062339;
@@ -228,7 +250,7 @@
 }
 
 /* Bars let the picture through, as far as the text on them stays easy to read. */
-:is([data-theme="nebula"], [data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"], [data-theme="sea"], [data-theme="sunrise"]) {
+:is([data-theme="nebula"], [data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"], [data-theme="town"], [data-theme="sea"], [data-theme="sunrise"]) {
   --titlebar-bg: color-mix(in srgb, var(--strip) 62%, transparent);
   --tab-bg: color-mix(in srgb, var(--bar) 50%, transparent);
   --toolbar-bg: color-mix(in srgb, var(--bar) 80%, transparent);
@@ -249,4 +271,4 @@
 }
 
 /* These move by themselves (see scenes.js), so their picture stays in place. */
-:is([data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"]) { --drift: none; }
+:is([data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"], [data-theme="town"]) { --drift: none; }

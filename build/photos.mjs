@@ -1,5 +1,5 @@
-// Cuts the photos of the themes Mountains and Northern lights into layers, so that clouds, light
-// and water can move while the land stands still. See build/photos/README.md for who made them.
+// Cuts the photo of the theme Mountains and the painting of Northern lights into layers, so that clouds,
+// light and water can move while the land stands still. The README next to each says who made it.
 //   node build/photos.mjs mountains aurora
 //   node build/photos.mjs noise                             the spots that waves and mist are made of
 //   node build/photos.mjs still-mountains still-aurora      a photo of the moving view, for where it can't move
@@ -9,7 +9,8 @@ import fs from 'node:fs/promises';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 const OUT = new URL('../src/renderer/scenes/', import.meta.url);
-const [WIDTH, HEIGHT] = [2560, 1440];
+/** The size of the layers, which develop() sets: a larger picture gives larger ones. */
+let [WIDTH, HEIGHT] = [2560, 1440];
 const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -17,24 +18,37 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t *
 /** Lines are read from the whole photo by eye, in parts of its width and height, and made exact below. */
 const PHOTOS = {
   mountains: {
-    top: 0.045,
+    file: 'photos/mountains.webp',
+    width: 3840,
+    top: 0,
     /** Below this line there is nothing but cloud. */
-    shore: [[0, 0.676], [0.12, 0.658], [0.27, 0.66], [0.39, 0.682], [0.45, 0.695], [0.51, 0.698], [0.555, 0.682], [0.66, 0.668], [0.86, 0.66], [1, 0.662]],
-    ridge: [[0, 0.375], [0.02, 0.372], [0.05, 0.35], [0.09, 0.335], [0.105, 0.318], [0.125, 0.325], [0.15, 0.315], [0.17, 0.311], [0.195, 0.313], [0.21, 0.325], [0.23, 0.35], [0.26, 0.363], [0.3, 0.38], [0.34, 0.392], [0.37, 0.398],
-      [0.39, 0.387], [0.41, 0.377], [0.425, 0.37], [0.44, 0.385], [0.45, 0.402], [0.46, 0.393], [0.48, 0.372], [0.495, 0.378], [0.51, 0.388], [0.52, 0.405], [0.54, 0.43], [0.545, 0.41], [0.565, 0.37], [0.57, 0.36], [0.6, 0.36], [0.625, 0.345], [0.64, 0.35],
-      [0.665, 0.33], [0.69, 0.345], [0.71, 0.35], [0.74, 0.335], [0.755, 0.325], [0.78, 0.322], [0.8, 0.32], [0.82, 0.325], [0.845, 0.335], [0.87, 0.32], [0.895, 0.312], [0.92, 0.32], [0.945, 0.355], [0.965, 0.385], [0.98, 0.405], [1, 0.412]],
+    shore: [[0, 0.7], [0.05, 0.69], [0.15, 0.672], [0.25, 0.668], [0.3, 0.68], [0.38, 0.702], [0.42, 0.722], [0.5, 0.736], [0.55, 0.727], [0.6, 0.717], [0.66, 0.702], [1, 0.702]],
+    ridge: [[0, 0.367], [0.01, 0.365], [0.02, 0.353], [0.03, 0.342], [0.04, 0.338], [0.06, 0.335], [0.07, 0.331], [0.08, 0.323], [0.09, 0.311], [0.1, 0.3], [0.106, 0.298], [0.112, 0.302], [0.118, 0.308], [0.124, 0.304], [0.135, 0.301], [0.145, 0.296], [0.16, 0.296], [0.17, 0.291], [0.18, 0.294], [0.19, 0.296],
+      [0.2, 0.299], [0.21, 0.311], [0.22, 0.324], [0.23, 0.338], [0.24, 0.346], [0.25, 0.351], [0.262, 0.353], [0.27, 0.36], [0.28, 0.366], [0.3, 0.372], [0.32, 0.38], [0.34, 0.387], [0.36, 0.394], [0.369, 0.396], [0.38, 0.389], [0.39, 0.377], [0.4, 0.372], [0.412, 0.371], [0.418, 0.364], [0.423, 0.361], [0.43, 0.365],
+      [0.44, 0.381], [0.45, 0.399], [0.452, 0.4], [0.46, 0.393], [0.47, 0.371], [0.478, 0.363], [0.485, 0.365], [0.49, 0.371], [0.5, 0.38], [0.51, 0.385], [0.515, 0.393], [0.518, 0.403], [0.525, 0.415], [0.535, 0.423], [0.541, 0.427], [0.545, 0.401], [0.555, 0.389], [0.56, 0.381], [0.565, 0.361], [0.574, 0.349], [0.58, 0.355],
+      [0.59, 0.356], [0.6, 0.351], [0.61, 0.349], [0.617, 0.345], [0.62, 0.333], [0.627, 0.329], [0.633, 0.337], [0.638, 0.336], [0.645, 0.325], [0.655, 0.319], [0.662, 0.314], [0.67, 0.319], [0.675, 0.328], [0.685, 0.329], [0.69, 0.336], [0.7, 0.34], [0.715, 0.339], [0.722, 0.333], [0.73, 0.326], [0.737, 0.319], [0.743, 0.319],
+      [0.752, 0.308], [0.76, 0.311], [0.77, 0.307], [0.782, 0.303], [0.8, 0.304], [0.815, 0.309], [0.83, 0.316], [0.84, 0.317], [0.85, 0.313], [0.86, 0.307], [0.875, 0.298], [0.885, 0.293], [0.895, 0.293], [0.905, 0.296], [0.915, 0.304], [0.925, 0.313], [0.93, 0.321], [0.937, 0.332], [0.943, 0.339], [0.95, 0.365], [0.96, 0.374], [0.97, 0.389], [0.98, 0.405], [0.985, 0.409], [1, 0.413]],
   },
   aurora: {
-    top: 0.05,
-    ridge: [[0, 0.512], [0.03, 0.527], [0.05, 0.53], [0.075, 0.538], [0.1, 0.55], [0.12, 0.537], [0.14, 0.55], [0.15, 0.555], [0.17, 0.55], [0.2, 0.54], [0.207, 0.548], [0.225, 0.52], [0.25, 0.488], [0.27, 0.493], [0.3, 0.497], [0.32, 0.492], [0.34, 0.478],
-      [0.352, 0.487], [0.37, 0.47], [0.39, 0.44], [0.405, 0.42], [0.42, 0.417], [0.435, 0.422], [0.45, 0.45], [0.47, 0.468], [0.485, 0.473], [0.5, 0.468], [0.52, 0.47], [0.54, 0.487], [0.56, 0.498], [0.58, 0.497], [0.61, 0.495], [0.64, 0.513], [0.66, 0.516],
-      [0.69, 0.506], [0.72, 0.497], [0.742, 0.487], [0.76, 0.5], [0.785, 0.522], [0.8, 0.525], [0.82, 0.528], [0.86, 0.53], [0.885, 0.525], [0.92, 0.528], [0.95, 0.53], [0.97, 0.538], [1, 0.542]],
+    file: 'paintings/aurora.webp',
+    width: 3840,
+    top: 0,
+    shore: 0.6826,
+    ridge: [[0, 0.352], [0.015, 0.362], [0.04, 0.372], [0.06, 0.395], [0.085, 0.41], [0.1, 0.402], [0.12, 0.403], [0.15, 0.385], [0.18, 0.385], [0.2, 0.373], [0.215, 0.374], [0.24, 0.35], [0.25, 0.338], [0.275, 0.322], [0.285, 0.3], [0.295, 0.285], [0.305, 0.262], [0.312, 0.241], [0.32, 0.255], [0.33, 0.275],
+      [0.345, 0.29], [0.36, 0.325], [0.375, 0.34], [0.39, 0.35], [0.405, 0.351], [0.42, 0.375], [0.44, 0.415], [0.455, 0.43], [0.47, 0.438], [0.5, 0.452], [0.51, 0.47], [0.52, 0.495], [0.535, 0.513], [0.557, 0.502], [0.575, 0.503], [0.59, 0.52], [0.6, 0.527], [0.605, 0.54], [0.62, 0.557], [0.63, 0.556], [0.64, 0.562],
+      [0.66, 0.55], [0.678, 0.53], [0.7, 0.54], [0.715, 0.533], [0.722, 0.537], [0.738, 0.525], [0.75, 0.533], [0.765, 0.557], [0.782, 0.552], [0.8, 0.57], [0.82, 0.573], [0.86, 0.574], [0.872, 0.56], [0.883, 0.55], [0.9, 0.56], [0.92, 0.564], [0.935, 0.557], [0.945, 0.557], [0.958, 0.548], [0.975, 0.556], [1, 0.566]],
+    /** What lies still in the water: the rocks with snow, and a floe. */
+    still: [
+      [[-0.1, 0.752], [0.01, 0.759], [0.04, 0.755], [0.06, 0.766], [0.09, 0.779], [0.11, 0.791], [0.13, 0.818], [0.15, 0.819], [0.167, 0.832], [0.187, 0.852], [0.195, 0.88], [0.192, 0.907], [0.17, 0.913], [0.196, 0.922], [0.207, 0.935], [0.203, 0.944], [0.235, 0.948], [0.245, 0.935], [0.26, 0.932], [0.29, 0.942], [0.312, 0.957], [0.328, 0.985], [0.333, 1.1], [-0.1, 1.1]],
+      [[0.19, 0.884], [0.2, 0.868], [0.25, 0.865], [0.281, 0.877], [0.281, 0.889], [0.25, 0.902], [0.2, 0.896]],
+    ],
   },
 };
 
 /** The photo in the shape of a window, as numbers from 0 to 1. */
 async function develop(name) {
-  const image = await loadImage(await fs.readFile(new URL(`photos/${name}.jpg`, import.meta.url)));
+  const image = await loadImage(await fs.readFile(new URL(PHOTOS[name].file, import.meta.url)));
+  [WIDTH, HEIGHT] = [PHOTOS[name].width, (PHOTOS[name].width * 9) / 16];
   const share = (image.width * HEIGHT) / WIDTH / image.height;
   const canvas = createCanvas(WIDTH, HEIGHT), ink = canvas.getContext('2d');
   ink.imageSmoothingQuality = 'high';
@@ -185,7 +199,7 @@ function goRound(layer, width, height, overlap) {
 
 /** The clouds are soft in the photo. More light and shade in them, large and small, gives them shape. */
 function shape(photo) {
-  const [large, small] = [blur(photo, WIDTH, HEIGHT, 150, 3), blur(photo, WIDTH, HEIGHT, 18, 3)];
+  const [large, small] = [blur(photo, WIDTH, HEIGHT, 225, 3), blur(photo, WIDTH, HEIGHT, 27, 3)];
   return photo.map((value, i) => clamp(large[i] + (small[i] - large[i]) * 1.5 + (value - small[i]) * 2.4));
 }
 
@@ -198,8 +212,8 @@ async function cutMountains() {
   for (let y = 0; y < HEIGHT; y++) {
     for (let x = 0; x < WIDTH; x++) {
       const i = y * WIDTH + x;
-      sky[i] = y < ridge[x] - 6 ? 1 : 0;
-      fog[i] = y > shore(x) + 14 ? 1 : 0;
+      sky[i] = y < ridge[x] - 9 ? 1 : 0;
+      fog[i] = y > shore(x) + 70 ? 1 : 0;
       map[i * 3] = clamp(ridge[x] - y + 0.5);
     }
   }
@@ -211,27 +225,29 @@ async function cutMountains() {
   }
   await print('mountains-land', photo, WIDTH, HEIGHT, 92);
   await print('mountains-map', softMap, WIDTH, HEIGHT, 100);
-  const top = Math.ceil(down(0.47)), low = Math.floor(down(0.62));
-  const [skyRound, period] = goRound(fill(photo, sky, WIDTH, HEIGHT).subarray(0, WIDTH * top * 3), WIDTH, top, 520);
-  await print('mountains-sky', skyRound, period, top, 95, 2048, Math.round((top * 2048) / period));
+  const top = Math.ceil(down(0.47)), low = Math.floor(down(0.64));
+  const [skyRound, period] = goRound(fill(photo, sky, WIDTH, HEIGHT).subarray(0, WIDTH * top * 3), WIDTH, top, 780);
+  await print('mountains-sky', skyRound, period, top, 95);
   const under = shape(fill(photo, fog, WIDTH, HEIGHT)).subarray(WIDTH * low * 3);
-  const [fogRound] = goRound(under, WIDTH, HEIGHT - low, 520);
-  await print('mountains-fog', fogRound, period, HEIGHT - low, 96, 2048, Math.round(((HEIGHT - low) * 2048) / period));
+  const [fogRound] = goRound(under, WIDTH, HEIGHT - low, 780);
+  await print('mountains-fog', fogRound, period, HEIGHT - low, 96);
   console.log('as parts of the height: sky down to', (top / HEIGHT).toFixed(4), ', fog from', (low / HEIGHT).toFixed(4), ', round after', (period / WIDTH).toFixed(4));
 }
 
 async function cutAurora() {
   const { photo, down } = await develop('aurora');
-  const ridge = findRidge(photo, (x) => down(along(PHOTOS.aurora.ridge, x / WIDTH)), 14, 0.2);
-  const shore = down(0.6225);
+  const ridge = findRidge(photo, (x) => down(along(PHOTOS.aurora.ridge, x / WIDTH)), 26, 0.1);
+  const shore = down(PHOTOS.aurora.shore);
   // The lowest line around every spot, so that nothing of the land gets into the sky.
   const low = ridge.map((_, x) => Math.min(...ridge.subarray(Math.max(0, x - 7), x + 8)));
   const bright = new Float32Array(WIDTH * HEIGHT), sky = new Float32Array(WIDTH * HEIGHT);
   for (let i = 0; i < WIDTH * HEIGHT; i++) bright[i] = 0.3 * photo[i * 3] + 0.59 * photo[i * 3 + 1] + 0.11 * photo[i * 3 + 2];
-  // Ice on the water lies still; it is the only thing that is light and has no colour down there.
-  const ice = new Float32Array(WIDTH * HEIGHT);
-  for (let y = Math.round(down(0.745)); y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) { const i = y * WIDTH + x; ice[i] = bright[i] > 0.36 && photo[i * 3] > photo[i * 3 + 1] * 0.8 ? 1 : 0; }
-  const wide = blur(ice, WIDTH, HEIGHT, 5);
+  // Nothing moves close to the rocks, so that a wave never drags them along.
+  const paper = createCanvas(WIDTH, HEIGHT), pen = paper.getContext('2d');
+  pen.fillStyle = '#fff';
+  for (const shape of PHOTOS.aurora.still) { pen.beginPath(); for (const [x, y] of shape) pen.lineTo(x * WIDTH, down(y)); pen.fill(); }
+  const drawn = pen.getImageData(0, 0, WIDTH, HEIGHT).data;
+  const wide = blur(Float32Array.from({ length: WIDTH * HEIGHT }, (_, i) => drawn[i * 4 + 3] / 255), WIDTH, HEIGHT, 14);
   const map = new Float32Array(WIDTH * HEIGHT * 3);
   for (let y = 0; y < HEIGHT; y++) {
     for (let x = 0; x < WIDTH; x++) {
@@ -249,15 +265,15 @@ async function cutAurora() {
   await print('aurora-land', photo, WIDTH, HEIGHT, 92);
   await print('aurora-map', blur(map, WIDTH, HEIGHT, 1, 3), WIDTH, HEIGHT, 100);
   // The stars go: they must not dance along with the light. The view draws its own.
-  const calm = photo.slice(), around = blur(photo, WIDTH, HEIGHT, 7, 3);
+  const calm = photo.slice(), around = blur(photo, WIDTH, HEIGHT, 10, 3);
   for (let i = 0; i < WIDTH * HEIGHT; i++) {
     const off = bright[i] - (0.3 * around[i * 3] + 0.59 * around[i * 3 + 1] + 0.11 * around[i * 3 + 2]);
-    const t = smooth(0.02, 0.05, off);
+    const t = smooth(0.015, 0.035, off);
     for (let p = 0; p < 3; p++) calm[i * 3 + p] = mix(calm[i * 3 + p], around[i * 3 + p], t);
   }
-  const end = Math.ceil(down(0.64));
-  const plate = blur(fill(calm, sky, WIDTH, HEIGHT), WIDTH, HEIGHT, 2, 3).subarray(0, WIDTH * end * 3);
-  await print('aurora-sky', plate, WIDTH, end, 96, 1600, Math.round((end * 1600) / WIDTH));
+  const end = Math.ceil(down(0.6));
+  const plate = blur(fill(calm, sky, WIDTH, HEIGHT), WIDTH, HEIGHT, 3, 3).subarray(0, WIDTH * end * 3);
+  await print('aurora-sky', plate, WIDTH, end, 96, 1920, Math.round((end * 1920) / WIDTH));
   console.log('as parts of the height: sky down to', (end / HEIGHT).toFixed(4), ', shore', (shore / HEIGHT).toFixed(4));
 }
 
@@ -305,17 +321,18 @@ async function photograph(name) {
   const { launch } = await import('../test/e2e/app.mjs');
   const app = await launch();
   try {
-    const data = await app.page.evaluate(async (id) => {
+    const width = PHOTOS[name].width, height = (width * 9) / 16;
+    const data = await app.page.evaluate(async ([id, across, down]) => {
       const { Scene } = await import('/scenes.js');
-      const canvas = Object.assign(document.createElement('canvas'), { width: 2560, height: 1440 });
+      const canvas = Object.assign(document.createElement('canvas'), { width: across, height: down });
       const scene = await Scene.of(id, canvas);
       scene.draw(0);
       return canvas.toDataURL('image/png').split(',')[1];
-    }, name);
+    }, [name, width, height]);
     const picture = await loadImage(Buffer.from(data, 'base64'));
-    for (const [file, width, height] of [[name, 2560, 1440], [`${name}-small`, 480, 270]]) {
-      const canvas = createCanvas(width, height);
-      canvas.getContext('2d').drawImage(picture, 0, 0, width, height);
+    for (const [file, across, down] of [[name, width, height], [`${name}-small`, 480, 270]]) {
+      const canvas = createCanvas(across, down);
+      canvas.getContext('2d').drawImage(picture, 0, 0, across, down);
       await fs.writeFile(new URL(`${file}.webp`, OUT), await canvas.encode('webp', 84));
       if (process.env.LOOK) await fs.writeFile(`${process.env.LOOK}/${file}.png`, await canvas.encode('png'));
     }

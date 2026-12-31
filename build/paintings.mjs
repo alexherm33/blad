@@ -1,14 +1,15 @@
-// Makes the themes Cherry blossom and Summer lake ready to move: the painting itself, sharp in the
-// size of a large window, and two maps that say how much every spot of it may move.
-//   node build/paintings.mjs blossom lake
+// Makes the themes Cherry blossom, Summer lake and Old town ready to move: the painting itself, small
+// enough to come with the app, and two maps that say how much every spot of it may move.
+//   node build/paintings.mjs blossom lake town
 // "…-flow" holds the sky (red), the water (green) and the waterfalls (blue), "…-air" what the wind
-// moves (red) and where mist hangs (green). Shapes are read from the painting by eye, in parts of
-// its width and height. Everything fades towards its edge, so that rocks and roofs stay in place.
+// moves (red), where mist hangs (green) and where the shadow of leaves plays (blue). Shapes are read
+// from the painting by eye, in parts of its width and height. With `like`, only what has the colour of
+// the sky or of plants counts inside them, for ivy on a timber wall. Everything fades towards its edge,
+// so that rocks and roofs stay in place.
 import fs from 'node:fs/promises';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 const OUT = new URL('../src/renderer/scenes/', import.meta.url);
-const [WIDTH, HEIGHT] = [2560, 1440];
 const [ACROSS, DOWN] = [1280, 720];
 const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
 
@@ -76,47 +77,51 @@ const PAINTINGS = {
     },
     mist: { soft: 0.045, in: [[0.2, 0.53, 0.07, 0.05], [0.29, 0.63, 0.06, 0.05], [0.25, 0.39, 0.07, 0.04], [0.38, 0.43, 0.06, 0.05], [0.62, 0.44, 0.09, 0.05], [0.36, 0.6, 0.05, 0.05], [0.77, 0.36, 0.05, 0.05], [0.55, 0.5, 0.1, 0.05]] },
   },
+  town: {
+    sky: { edge: 0.008, soft: 0.06, framed: true, like: 'sky', in: [[[0.14, 0.2], [0.24, 0.18], [0.3, 0.13], [0.43, 0.11], [0.46, -0.1], [0.78, -0.1], [0.7, 0.3], [0.5, 0.45], [0.2, 0.52], [0.14, 0.4]]] },
+    water: {
+      edge: 0.002,
+      soft: 0.012,
+      in: [[[0.252, 0.654], [0.3, 0.656], [0.345, 0.664], [0.378, 0.676], [0.393, 0.69], [0.403, 0.722], [0.43, 0.744], [0.426, 0.775], [0.413, 0.8], [0.405, 0.78], [0.372, 0.788], [0.368, 0.85], [0.376, 0.868], [0.364, 0.915], [0.35, 0.952], [0.342, 0.962], [0.336, 0.946], [0.318, 0.934], [0.295, 0.936], [0.281, 0.955], [0.278, 1.1], [-0.1, 1.1], [-0.1, 0.832], [0.045, 0.828], [0.06, 0.812], [0.09, 0.81], [0.1, 0.799], [0.118, 0.795], [0.135, 0.785], [0.15, 0.768], [0.18, 0.751], [0.2, 0.742], [0.222, 0.726], [0.242, 0.718], [0.265, 0.708], [0.275, 0.7], [0.262, 0.686], [0.252, 0.672]]],
+    },
+    wind: [
+      {
+        soft: 0.03,
+        in: [[[-0.1, -0.1], [0.5, -0.1], [0.475, 0.07], [0.42, 0.12], [0.36, 0.14], [0.29, 0.18], [0.21, 0.22], [0.17, 0.23], [0.05, 0.27], [-0.1, 0.27]]],
+        out: [[[0.1, 0.135], [0.15, 0.26], [0.045, 0.26], [0.03, 0.29], [0.03, 0.24], [0.075, 0.215]], [[-0.1, -0.1], [0.07, -0.1], [0.06, 0.03], [0.02, 0.1], [-0.1, 0.17]]],
+      },
+      {
+        soft: 0.009,
+        share: 0.6,
+        like: 'plants',
+        in: [
+          // Ivy and flowers on the houses.
+          [[0.815, 0.22], [1.1, 0.22], [1.1, 0.53], [0.96, 0.53], [0.9, 0.44], [0.86, 0.64], [0.815, 0.5]], [[0.7, 0.33], [0.8, 0.33], [0.8, 0.43], [0.7, 0.43]], [[0.605, 0.28], [0.71, 0.28], [0.71, 0.36], [0.605, 0.36]], [[0.61, 0.44], [0.665, 0.44], [0.665, 0.48], [0.61, 0.48]], [[0.495, 0.435], [0.56, 0.435], [0.56, 0.485], [0.495, 0.485]], [[0.595, 0.49], [0.637, 0.49], [0.637, 0.65], [0.595, 0.65]], [[0.71, 0.46], [0.737, 0.46], [0.737, 0.63], [0.71, 0.63]], [[0.77, 0.61], [0.84, 0.61], [0.84, 0.71], [0.77, 0.71]],
+          // Pots along the street.
+          [[0.49, 0.53], [0.6, 0.6], [0.7, 0.6], [0.74, 0.64], [0.74, 0.7], [0.6, 0.67], [0.49, 0.62]], [[0.78, 0.7], [0.87, 0.7], [0.87, 0.8], [0.78, 0.81]], [[0.905, 0.69], [1.1, 0.69], [1.1, 0.89], [0.905, 0.87]],
+          // The bridge, the tower and the hill.
+          [[0.08, 0.35], [0.185, 0.35], [0.185, 0.54], [0.08, 0.54]], [[-0.1, 0.5], [0.105, 0.5], [0.105, 0.59], [-0.1, 0.62]], [[0.15, 0.525], [0.185, 0.525], [0.185, 0.57], [0.15, 0.57]], [[0.205, 0.52], [0.25, 0.52], [0.25, 0.56], [0.205, 0.56]], [[0.38, 0.52], [0.425, 0.52], [0.425, 0.56], [0.38, 0.56]], [[0.46, 0.55], [0.49, 0.55], [0.49, 0.585], [0.46, 0.585]], [[0.155, 0.585], [0.21, 0.585], [0.21, 0.74], [0.18, 0.74]], [[0.415, 0.6], [0.44, 0.6], [0.44, 0.74], [0.415, 0.74]], [[0.22, 0.64], [0.255, 0.64], [0.255, 0.7], [0.22, 0.7]], [[0.2, 0.33], [0.51, 0.33], [0.49, 0.54], [0.2, 0.54]], [[-0.1, 0.7], [0.03, 0.72], [0.03, 0.78], [-0.1, 0.78]],
+        ],
+      },
+      // Hydrangeas and daisies have colours of their own.
+      { soft: 0.009, share: 0.5, in: [[0.835, 0.752, 0.028, 0.034], [0.978, 0.735, 0.02, 0.035], [0.94, 0.825, 0.028, 0.034], [0.667, 0.67, 0.012, 0.012]] },
+    ],
+    shade: { soft: 0.06, in: [[[0.53, 0.66], [0.6, 0.66], [0.7, 0.75], [0.8, 0.88], [0.86, 1.1], [0.47, 1.1], [0.5, 0.9], [0.54, 0.78]]] },
+  },
 };
 
-/** Larger without getting blurred: every point is weighed from 6 by 6 others (Lanczos), then made a little crisper. */
-function enlarge(from, width, height) {
-  const kernel = (x) => (x === 0 ? 1 : Math.abs(x) >= 3 ? 0 : (3 * Math.sin(Math.PI * x) * Math.sin((Math.PI * x) / 3)) / (Math.PI * x) ** 2);
-  const stretch = (data, count, lines, to, at) => {
-    const all = new Float32Array(to * lines * 3);
-    for (let i = 0; i < to; i++) {
-      const middle = ((i + 0.5) * count) / to - 0.5, first = Math.floor(middle) - 2;
-      const weights = Array.from({ length: 6 }, (_, k) => kernel(middle - first - k));
-      const sum = weights.reduce((a, b) => a + b);
-      for (let line = 0; line < lines; line++) for (let p = 0; p < 3; p++) {
-        let value = 0;
-        for (let k = 0; k < 6; k++) value += data[at(clamp(first + k, 0, count - 1), line) + p] * weights[k];
-        all[(line * to + i) * 3 + p] = value / sum;
-      }
-    }
-    return all;
-  };
-  // Both times the lines become columns, so the picture ends upright again.
-  const wide = stretch(from.data, from.width, from.height, width, (i, line) => (line * from.width + i) * 4);
-  const tall = stretch(wide, from.height, width, height, (i, line) => (i * width + line) * 3);
-  const all = new Uint8ClampedArray(width * height * 4);
-  const value = (x, y, p) => tall[(clamp(x, 0, width - 1) * height + clamp(y, 0, height - 1)) * 3 + p];
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const i = (y * width + x) * 4;
-    for (let p = 0; p < 3; p++) {
-      const here = value(x, y, p);
-      all[i + p] = here + 0.45 * (here - (value(x - 1, y, p) + value(x + 1, y, p) + value(x, y - 1, p) + value(x, y + 1, p)) / 4);
-    }
-    all[i + 3] = 255;
-  }
-  return all;
-}
+/** What counts with `like`. The sky is blue or as white as a cloud, plants are green or have bright red flowers. */
+const COLOURS = {
+  sky: (r, g, b) => b > 125 && b > r - 4 && b > g - 6 && r + g + b > 375,
+  plants: (r, g, b) => (g > 45 && g > b * 1.3 && g > r * 0.93) || (r > 130 && r > g * 2 && r > b * 1.6),
+};
 
 /**
  * How much a spot may move: nothing up to `edge` from the outline, everything from `soft` further in.
  * What moves less far than it is from the outline can never drag along what is outside. With `framed`
  * the sides of the painting are an outline too.
  */
-function strength({ edge = 0, soft, framed = false, in: shapes, out = [] }) {
+function strength({ edge = 0, soft, framed = false, like, share = 1, in: shapes, out = [] }, image) {
   const canvas = createCanvas(ACROSS, DOWN), ink = canvas.getContext('2d');
   for (const [all, colour] of [[shapes, '#fff'], [out, '#000']]) {
     ink.fillStyle = colour;
@@ -128,9 +133,18 @@ function strength({ edge = 0, soft, framed = false, in: shapes, out = [] }) {
     }
   }
   const { data } = ink.getImageData(0, 0, ACROSS, DOWN);
+  const inside = Uint8Array.from({ length: ACROSS * DOWN }, (_, i) => data[i * 4] > 127 && data[i * 4 + 3] > 127);
+  if (like) {
+    const colours = createCanvas(ACROSS, DOWN), pen = colours.getContext('2d');
+    pen.drawImage(image, 0, 0, ACROSS, DOWN);
+    const { data: seen } = pen.getImageData(0, 0, ACROSS, DOWN);
+    // Averaged over a few spots: a dark gap between two leaves belongs to the plant.
+    const counted = blur(Float32Array.from(inside, (_, i) => Number(COLOURS[like](...seen.subarray(i * 4, i * 4 + 3)))), like === 'plants' ? 2 : 1);
+    for (let i = 0; i < inside.length; i++) inside[i] &&= counted[i] > 0.45;
+  }
   // The distance to the outline, found by passing it on from spot to spot, there and back.
   const far = new Float32Array(ACROSS * DOWN);
-  for (let i = 0; i < far.length; i++) far[i] = data[i * 4] > 127 && data[i * 4 + 3] > 127 ? 1e6 : 0;
+  for (let i = 0; i < far.length; i++) far[i] = inside[i] ? 1e6 : 0;
   const beyond = framed ? 0 : 1e6;
   const pass = (x, y, way) => {
     const i = y * ACROSS + x;
@@ -142,7 +156,7 @@ function strength({ edge = 0, soft, framed = false, in: shapes, out = [] }) {
   };
   for (let y = 0; y < DOWN; y++) for (let x = 0; x < ACROSS; x++) pass(x, y, 1);
   for (let y = DOWN - 1; y >= 0; y--) for (let x = ACROSS - 1; x >= 0; x--) pass(x, y, -1);
-  const values = far.map((d) => { const t = clamp((d / ACROSS - edge) / soft); return t * t * (3 - 2 * t); });
+  const values = far.map((d) => { const t = clamp((d / ACROSS - edge) / soft); return share * t * t * (3 - 2 * t); });
   return blur(values, Math.round((soft * ACROSS) / 12));
 }
 
@@ -172,20 +186,18 @@ async function write(name, canvas, quality) {
 }
 
 for (const name of process.argv.slice(2)) {
-  const { sky, water, falls, wind, mist } = PAINTINGS[name];
-  const image = await loadImage(await fs.readFile(new URL(`paintings/${name}.png`, import.meta.url)));
-  const source = createCanvas(image.width, image.height);
-  source.getContext('2d').drawImage(image, 0, 0);
-  const large = createCanvas(WIDTH, HEIGHT), pen = large.getContext('2d');
-  const picture = pen.createImageData(WIDTH, HEIGHT);
-  picture.data.set(enlarge(source.getContext('2d').getImageData(0, 0, image.width, image.height), WIDTH, HEIGHT));
-  pen.putImageData(picture, 0, 0);
+  const { sky, water, falls, wind, mist, shade } = PAINTINGS[name];
+  const image = await loadImage(await fs.readFile(new URL(`paintings/${name}.webp`, import.meta.url)));
+  const large = createCanvas(image.width, image.height);
+  large.getContext('2d').drawImage(image, 0, 0);
   await write(name, large, 92);
   const small = createCanvas(480, 270);
+  small.getContext('2d').imageSmoothingQuality = 'high';
   small.getContext('2d').drawImage(image, 0, 0, 480, 270);
   await write(`${name}-small`, small, 84);
-  for (const [map, parts] of [['flow', [sky, water, falls]], ['air', [wind, mist]]]) {
-    const layers = parts.map(strength);
+  for (const [map, parts] of [['flow', [sky, water, falls]], ['air', [wind, mist, shade]]]) {
+    // A part can be made of several, of which the strongest counts. One that isn't there never moves.
+    const layers = parts.map((part) => [part ?? []].flat().map((one) => strength(one, image)).reduce((all, one) => all.map((value, i) => Math.max(value, one[i])), new Float32Array(ACROSS * DOWN)));
     const canvas = createCanvas(ACROSS, DOWN), ink = canvas.getContext('2d');
     const sheet = ink.createImageData(ACROSS, DOWN);
     for (let i = 0; i < ACROSS * DOWN; i++) {

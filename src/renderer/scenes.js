@@ -8,10 +8,14 @@ const KINDS = {
   aurora: () => import('./scene-aurora.js'),
   blossom: () => import('./scene-blossom.js'),
   lake: () => import('./scene-lake.js'),
+  town: () => import('./scene-town.js'),
 };
 const FRAMES = 30;
-/** On a very large screen the view is drawn a little coarser, to spare the graphics card. */
+/** On a very large screen the view is drawn a little coarser, to spare the graphics card. A view with more detail has its own `most`. */
 const MOST = 2.6e6;
+/** After this many frames that came too late the view is drawn coarser still, down to this many points. */
+const LATE = 20;
+const LEAST = 1e6;
 
 const CORNERS = `#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1); }`;
@@ -131,6 +135,11 @@ export class Scene {
     this.#fill(this.#view, values, width, height);
   }
 
+  /** How many points a drawing may have. */
+  get most() {
+    return this.#kind.most ?? MOST;
+  }
+
   /** Give the memory on the graphics card back. */
   end() {
     this.#gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -152,9 +161,9 @@ export function moveScene(place, id) {
 
 function start(place, id) {
   const canvas = document.createElement('canvas');
-  let [scene, frame, last, seconds] = [null, 0, 0, 0];
+  let [scene, frame, last, seconds, late, most] = [null, 0, 0, 0, 0, MOST];
   const fit = () => {
-    const sharpness = Math.min(devicePixelRatio, 1.5, Math.sqrt(MOST / (innerWidth * innerHeight || 1)));
+    const sharpness = Math.min(devicePixelRatio, 1.5, Math.sqrt(most / (innerWidth * innerHeight || 1)));
     canvas.width = Math.max(1, Math.round(innerWidth * sharpness));
     canvas.height = Math.max(1, Math.round(innerHeight * sharpness));
     scene?.draw(seconds);
@@ -178,6 +187,12 @@ function start(place, id) {
     last = now;
     if (!canvas.checkVisibility()) return; // Full screen has no background.
     seconds += Math.min(passed, 100) / 1000; // After a pause it goes on where it was.
+    late = passed > 55 && passed < 500 ? late + 1 : Math.max(0, late - 1);
+    if (late > LATE && canvas.width * canvas.height > LEAST) {
+      late = 0;
+      most = Math.max(LEAST, (canvas.width * canvas.height) / 2);
+      fit();
+    }
     scene.draw(seconds);
   };
   canvas.addEventListener('webglcontextlost', () => me.stopped || me.stop());
@@ -186,6 +201,7 @@ function start(place, id) {
     (ready) => {
       if (me.stopped) return ready.end();
       scene = ready;
+      most = ready.most;
       fit();
       place.prepend(canvas);
       window.addEventListener('resize', fit);
