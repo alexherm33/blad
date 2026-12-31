@@ -15,6 +15,19 @@ after(() => t?.stop());
 const names = (page) => page.locator('#pins .pin-open strong').allTextContents();
 const pin = (...files) => t.page.evaluate(async (paths) => { for (const file of paths) await window.blad.pins.add(file); }, files.map((name) => t.doc(name)));
 const home = () => t.page.click('#home-button');
+/** The pictures come one by one. A tile that is replaced while the mouse grabs it can't be dragged. */
+const settled = () =>
+  t.page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const rest = () => setTimeout(resolve, 500);
+        let timer = rest();
+        new MutationObserver(() => {
+          clearTimeout(timer);
+          timer = rest();
+        }).observe(document.querySelector('#pins'), { childList: true, subtree: true });
+      }),
+  );
 const refresh = async () => {
   const { dir } = t;
   const gone = t.app.waitForEvent('close');
@@ -81,6 +94,7 @@ test('the order is one’s own, with the mouse and with the keys, and stays', as
   await t.page.locator('#pins li:nth-child(3) .pin-open').focus();
   await t.page.keyboard.press('Alt+ArrowLeft');
   assert.deepEqual(await names(t.page), ['report.pdf', 'secret.pdf', 'form.pdf']);
+  await settled();
   await t.page.locator('#pins li:nth-child(1)').dragTo(t.page.locator('#pins li:nth-child(3)'), { targetPosition: { x: 130, y: 40 } });
   assert.deepEqual(await names(t.page), ['secret.pdf', 'form.pdf', 'report.pdf']);
   await refresh();

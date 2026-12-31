@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { edgesOf, joinPages, languageOf, marginOf, piecesOf, sentencesIn, speakPage } from '../src/renderer/speech-text.mjs';
+import { edgesOf, joinPages, languageOf, marginOf, piecesOf, sentencesIn, sourcesIn, speakPage } from '../src/renderer/speech-text.mjs';
 
 /** A piece of text as PDF.js gives it. Letters are half as wide as they are high. */
 const at = (str, x, y, size = 10) => ({ str, dir: 'ltr', width: str.length * size * 0.5, height: size, transform: [size, 0, 0, size, x, y], hasEOL: false });
@@ -74,6 +74,35 @@ test('a sentence that runs on over the page is read as one', () => {
   assert.deepEqual(two.map(({ text }) => text), ['A new one.']);
   assert.deepEqual(one[0].from.at(-1), [0, 10, 2]);
   assert.equal(one[0].from.length, one[0].text.length);
+});
+
+test('where something was found can be left out', () => {
+  const without = (text) => sourcesIn(text).reduceRight((rest, [from, to]) => rest.slice(0, from) + rest.slice(to), text);
+  for (const [text, wanted] of [
+    ['This is known [12, 14]. It works [3–5, p. 7] too.', 'This is known. It works too.'],
+    ['Dat is zo (Jansen et al., 2019). Punt.', 'Dat is zo. Punt.'],
+    ['Zo (zie ook De Wit & Van den Berg, 2018a, p. 45-47; Smith, 2020) is het.', 'Zo is het.'],
+    ['Cijfers (Centraal Bureau voor de Statistiek, 2021) en meer (Bakker, z.d.).', 'Cijfers en meer.'],
+    ['Models (Dai and Le, 2015; Peters et al., 2017, 2018a) learn.', 'Models learn.'],
+  ]) assert.equal(without(text), wanted);
+  // These say something themselves.
+  for (const text of ['Hij stierf (Parijs, 1919) jong.', 'In het voorjaar (mei 2020) begon het.', 'Jansen (2019) zegt dat.', 'De cel (het kleinste deel, 5 µm) leeft.', 'Take a[5] and the interval [1, 2].', 'Crops of [256, 480] pixels.', 'As shown in [5], it works.', '[12] V. Nair. A book.', '(Jansen, 2019)']) assert.equal(without(text), text);
+  const items = lines(['The cell is small [12, 14], and', 'it lives (Jansen, 2019). So it is.'], 50, 700);
+  assert.deepEqual(read(items), ['The cell is small [12, 14], and it lives (Jansen, 2019).', 'So it is.']);
+  const found = speakPage(piecesOf(items), { sources: false });
+  assert.deepEqual(found.map(({ text }) => text), ['The cell is small, and it lives.', 'So it is.']);
+  for (const { text, from } of found) for (const [index, place] of from.entries()) if (place) assert.equal(items[place[0]].str[place[1]], text[index]);
+});
+
+test('a small number above the line is a note, or a power', () => {
+  const small = (str, x) => ({ ...at(str, x, 704, 6) });
+  const said = (items, sources = false) => speakPage(piecesOf(items), { sources }).map(({ text }) => text).join(' ');
+  const note = [at('It was found early', 50, 700), small('3', 140.5), at('and by chance.', 147, 700)];
+  assert.equal(said(note), 'It was found early and by chance.');
+  assert.equal(said(note, true), 'It was found early 3 and by chance.');
+  assert.equal(said([at('There are 10', 50, 700), small('6', 110.5), at('cells in it.', 118, 700)]), 'There are 10⁶ cells in it.');
+  assert.equal(said([at('It is 5 m', 50, 700), small('2', 95.5), at('or x', 103, 700), small('-1', 123.5), at('in all.', 135, 700)]), 'It is 5 m² or x⁻¹ in all.');
+  assert.equal(said([at('Carbon', 50, 700), small('14', 84), at('C is rare.', 90, 700)]), 'Carbon 14C is rare.');
 });
 
 test('a point is not always the end', () => {

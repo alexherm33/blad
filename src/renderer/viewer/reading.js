@@ -1,8 +1,11 @@
 // Reading aloud, the part inside a document: which sentences there are, and showing the one that is read.
 // The voice itself belongs to the window, because it goes on when another document is in view.
 import { el } from '../dom.js';
-import { edgesOf, joinPages, marginOf, piecesOf, speakPage } from '../speech-text.mjs';
+import { FORMULA } from '../speech-math.mjs';
+import { besideEachOther, linesOf, tablesByLines, tablesByTags } from '../speech-tables.mjs';
+import { BULLET, edgesOf, joinPages, marginOf, piecesOf, speakPage } from '../speech-text.mjs';
 import { selectedParts } from './lining.js';
+import { pdfjs } from './pdf.js';
 
 /** So many pages on each side are looked at to find out what is a header. */
 const AROUND = 2;
@@ -52,6 +55,27 @@ export class Reading {
     return this.#pieces.get(number);
   }
 
+  /** The tables on a page. What the document says about them comes first, then the lines that are drawn. */
+  async #tablesOn(number, pieces) {
+    const formulas = pieces.some(({ str }) => FORMULA.test(str));
+    if (!formulas && !besideEachOther(pieces)) return {};
+    try {
+      const page = await this.#doc.getPage(number);
+      const lines = formulas ? linesOf(await page.getOperatorList(), pdfjs.OPS, pieces[0].angle) : null;
+      const bars = lines?.bars;
+      if (!besideEachOther(pieces)) return { bars };
+      const tables = tablesByTags(await page.getStructTree(), pieces);
+      const known = new Set(tables.flat(3));
+      const rest = pieces.filter((piece) => !known.has(piece));
+      if (!besideEachOther(rest)) return { tables, bars };
+      const drawn = lines ?? linesOf(await page.getOperatorList(), pdfjs.OPS, pieces[0].angle);
+      return { tables: [...tables, ...tablesByLines(drawn, rest, BULLET)], rules: drawn.across, bars };
+    } catch {
+      // Without it the white between the words still tells a lot.
+      return {};
+    }
+  }
+
   async #raw(number) {
     const pieces = await this.#piecesOn(number);
     let skip;
@@ -60,7 +84,7 @@ export class Reading {
       for (let step = 1; step <= AROUND; step++) around.push(this.#piecesOn(number - step), this.#piecesOn(number + step));
       skip = marginOf(edgesOf(pieces), (await Promise.all(around)).filter((other) => other.length).map(edgesOf));
     }
-    return speakPage(pieces, { skip, language: await this.#language });
+    return speakPage(pieces, { skip, language: await this.#language, sources: !this.settings().speechSources, ...(await this.#tablesOn(number, pieces)) });
   }
 
   /** The sentences of a page: [{ text, from, paragraph, language }]. One that runs on over the page is on the first one only. */

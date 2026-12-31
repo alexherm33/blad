@@ -178,6 +178,7 @@ export function settingsDialog({ blad, settings, change, forgotten, opening, clo
       range('speechStrength', 'How strong the colour is', '0.1', '0.8', '0.05'),
       check('speechFollow', 'Keep what is read in view'),
       check('speechSkip', 'Skip headers, footers and page numbers'),
+      check('speechSources', 'Skip references to sources', 'Such as [12], (Jansen, 2019) and the numbers of notes.'),
       check('speechResume', 'Remember where reading stopped'),
       el('div', { class: 'set-row' }, el('span', {}, 'Shortcut', said), key),
       el('div', {}, el('button', { type: 'button', class: 'link', onclick: () => (change({ ...DEFAULTS }), draw('reading')) }, 'Put these back as they were')),
@@ -249,6 +250,6 @@ export function settingsDialog({ blad, settings, change, forgotten, opening, clo
   };
 }
 
-const DEFAULTS = { speechVoices: {}, speechRate: 1, speechVolume: 1, speechMark: true, speechWords: true, speechColour: '#ffd23f', speechStrength: 0.4, speechFollow: true, speechSkip: true, speechResume: true, speechKey: 'Ctrl+Shift+U' };
+const DEFAULTS = { speechVoices: {}, speechRate: 1, speechVolume: 1, speechMark: true, speechWords: true, speechColour: '#ffd23f', speechStrength: 0.4, speechFollow: true, speechSkip: true, speechSources: true, speechResume: true, speechKey: 'Ctrl+Shift+U' };
 /** Keys that Blad, or a text field, already does something with. */
 const TAKEN = new Set(['Ctrl+Shift+S', 'Ctrl+Shift+C', 'Ctrl+Shift+F', 'Ctrl+Shift+T', 'Ctrl+Shift+Z', 'Ctrl+Shift+G', 'Ctrl+Shift+V', 'Ctrl+Shift+W', 'Ctrl+Shift+O', 'F1', 'F2', 'F3', 'F4', 'F6', 'F8', 'F11']);

@@ -1605,7 +1605,7 @@ window.addEventListener('drop', (event) => {
 
 function applySettings(next) {
   const mark = ['speechMark', 'speechWords'].some((key) => next[key] !== settings[key]);
-  if (next.speechSkip !== settings.speechSkip) queueMicrotask(() => reader.reset());
+  if (next.speechSkip !== settings.speechSkip || next.speechSources !== settings.speechSources) queueMicrotask(() => reader.reset());
   // Where the rail would lie over the page, only the button there opens it.
   if (next.rail !== settings.rail && !isNarrow()) showRail(next.rail, false);
   settings = next;

@@ -169,10 +169,14 @@ test('undoing a page change asks first when something was filled in after it, an
   await frame.click('dialog[open] button:text-is("Undo")');
   await until(frame, 'the page to be back', () => viewer.doc.numPages === 4);
   await settled(frame);
+  // Blad goes to where the change was, and the form on page 1 need not be drawn then.
+  const look = () => frame.evaluate(() => (viewer.pdfViewer.currentPageNumber = 1));
+  await look();
   await frame.waitForSelector(field('person.name'));
   assert.equal(await onScreen('person.name'), 'Ann Peeters');
   await go('Control+y');
   await until(frame, 'the page to go again', () => viewer.doc.numPages === 3);
+  await look();
   await frame.waitForSelector(field('person.name'));
   assert.equal(await onScreen('person.name'), 'Ann Peeters junior');
   await save(t, frame);

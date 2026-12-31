@@ -32,6 +32,7 @@ const CHECKED = {
   speechStrength: [0.4, between(0.1, 0.8)],
   speechFollow: [true, yesNo],
   speechSkip: [true, yesNo],
+  speechSources: [true, yesNo],
   speechResume: [true, yesNo],
   speechKey: ['Ctrl+Shift+U', shortcut],
 };

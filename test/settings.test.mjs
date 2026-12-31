@@ -26,6 +26,7 @@ const VALUES = {
   speechStrength: [[0.1, 0.8], [0.09, 0.81, NaN, '0.4']],
   speechFollow: yesNo,
   speechSkip: yesNo,
+  speechSources: yesNo,
   speechResume: yesNo,
   offerVoices: yesNo,
   speechKey: [[null, 'Ctrl+Shift+U', 'Ctrl+Alt+A', 'Ctrl+Alt+Shift+Z', 'F1', 'F12', 'Shift+F5', 'Ctrl+F9', 'Ctrl+Shift+F10'], ['U', 'Ctrl+U', 'Shift+U', 'Alt+U', 'Ctrl+Shift+u', 'Ctrl+Shift+1', 'F0', 'F13', '', 5]],

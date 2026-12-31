@@ -15,7 +15,7 @@ afterEach(async () => {
 after(() => t?.stop());
 
 /** A document with these pages, each a list of lines [text, x, y]. */
-async function make(name, pages) {
+async function make(name, pages, draw) {
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   for (const lines of pages) {
@@ -24,6 +24,7 @@ async function make(name, pages) {
       const [text, x = 60, y = 760 - index * 20] = Array.isArray(line) ? line : [line];
       page.drawText(text, { x, y, size: 12, font });
     });
+    draw?.(page);
   }
   await fs.writeFile(t.doc(name), await pdf.save());
   return t.doc(name);
@@ -82,7 +83,7 @@ const news = () => t.page.textContent('.player-news');
 async function openIt(name, pages, options) {
   t = await launch([], options);
   await mute(options?.voices);
-  const file = await make(name, pages);
+  const file = await make(name, pages, options?.draw);
   await t.answer('open', [file]);
   await t.page.click('#open');
   return t.frame();
@@ -348,6 +349,70 @@ test('two columns are read one after the other, without the line at the top of e
     await next();
   }
   assert.equal((await said()).length, 6);
+  assert.deepEqual(t.problems, []);
+});
+
+test('a formula is read as people say it, with its fractions', async () => {
+  const lines = [['This is how you find the speed.', 60, 760], ['The speed is v =', 60, 720], ['s + 2', 159, 727], ['t', 170, 711], ['and nothing else.', 196, 720], ['Then the text goes on.', 60, 680]];
+  const draw = (page) => page.drawLine({ start: { x: 157, y: 723.2 }, end: { x: 190, y: 723.2 }, thickness: 0.6 });
+  const frame = await openIt('formula.pdf', [lines], { draw });
+  await frame.click('#read-aloud');
+  await heard('This is how you find the speed.');
+  await next();
+  await heard('The speed is v = (s + 2) ÷ t and nothing else.');
+  await until(frame, 'a mark on every part of it', () => document.querySelectorAll('.speaking .sentence').length === 4);
+  // The t under the line.
+  await t.page.evaluate(() => speechSynthesis.word(27, 1));
+  await until(frame, 'a mark on the letter under the line', () => {
+    const word = document.querySelector('.speaking .word')?.getBoundingClientRect();
+    const below = [...document.querySelectorAll('.textLayer span')].find((span) => span.textContent === 't').getBoundingClientRect();
+    return word && Math.abs(word.left - below.left) < 4 && Math.abs(word.top - below.top) < 8;
+  });
+  await next();
+  await heard('Then the text goes on.');
+  assert.deepEqual(t.problems, []);
+});
+
+test('a table is read row by row, and a cell of two lines as a whole', async () => {
+  const rows = [['Causes of the great war', 'What came out of the war'], ['The murder of the prince', 'Many soldiers died'], ['The race for more and', 'Germany had to pay'], ['heavier weapons', 'for all of it']];
+  const lines = [['Before the table there is a line of text that goes over both.', 60, 760], ...rows.flatMap(([a, b], at) => [[a, 66, 720 - at * 16], [b, 246, 720 - at * 16]]), ['After it the text goes on.', 60, 620]];
+  const draw = (page) => {
+    for (const y of [733, 717, 701, 669]) page.drawLine({ start: { x: 60, y }, end: { x: 420, y } });
+    for (const x of [60, 240, 420]) page.drawLine({ start: { x, y: 733 }, end: { x, y: 669 } });
+  };
+  const frame = await openIt('table.pdf', [lines], { draw });
+  await frame.click('#read-aloud');
+  await heard('Before the table there is a line of text that goes over both.');
+  for (const text of ['Causes of the great war, What came out of the war', 'The murder of the prince, Many soldiers died', 'The race for more and heavier weapons, Germany had to pay for all of it']) {
+    await next();
+    await heard(text);
+  }
+  await until(frame, 'a mark on both cells', () => document.querySelectorAll('.speaking .sentence').length === 4);
+  // A word in the second cell: the comma in between isn't on the page.
+  await t.page.evaluate(() => speechSynthesis.word(39, 7));
+  await until(frame, 'a mark on the word in the second cell', () => {
+    const word = document.querySelector('.speaking .word')?.getBoundingClientRect();
+    const germany = [...document.querySelectorAll('.textLayer span')].find((span) => span.textContent.startsWith('Germany')).getBoundingClientRect();
+    return word && Math.abs(word.left - germany.left) < 4 && Math.abs(word.top - germany.top) < 8;
+  });
+  if (process.env.PICTURE) await t.page.screenshot({ path: process.env.PICTURE });
+  await next();
+  await heard('After it the text goes on.');
+  await press('Previous sentence');
+  await heard('The race for more and heavier weapons, Germany had to pay for all of it');
+  assert.deepEqual(t.problems, []);
+});
+
+test('references to sources are skipped, until that is turned off', async () => {
+  const frame = await openIt('sources.pdf', [['Cells are small [12, 14] and alive (Jansen et al., 2019).', 'The next sentence follows here.']]);
+  await frame.click('#read-aloud');
+  await heard('Cells are small and alive.');
+  await press('Volume, sleep timer and more');
+  await t.page.click('.player-check:has-text("Skip references to sources")');
+  await heard('Cells are small [12, 14] and alive (Jansen et al., 2019).');
+  if (process.env.PICTURE2) await t.page.screenshot({ path: process.env.PICTURE2 });
+  await next();
+  await heard('The next sentence follows here.');
   assert.deepEqual(t.problems, []);
 });
 

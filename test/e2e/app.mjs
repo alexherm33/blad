@@ -30,6 +30,7 @@ export async function launch(files = [], { settings = {}, size = { width: 1280, 
   }
   const doc = (name) => path.join(dir, 'docs', name);
   endRunning();
+  const before = from && (await fs.readFile(path.join(dir, 'user', 'settings.json'), 'utf8').then(JSON.parse).catch(() => null));
   const env = { ...process.env, BLAD_USER_DATA: path.join(dir, 'user') };
   delete env.ELECTRON_RUN_AS_NODE; // Set by VS Code's terminal.
   const app = await _electron.launch({
@@ -50,6 +51,14 @@ export async function launch(files = [], { settings = {}, size = { width: 1280, 
   });
   running = await app.evaluate(() => process.pid);
   const page = await app.firstWindow({ timeout: 10_000 });
+  // Blad keeps its window within the screen. On an upright one it would be too narrow for what is tested.
+  const wanted = from ? before?.bounds : settings.bounds ? null : size;
+  if (wanted && !before?.maximized) {
+    await app.evaluate(({ BrowserWindow }, { width, height }) => {
+      const [win] = BrowserWindow.getAllWindows();
+      if (win.getSize()[0] < width || win.getSize()[1] < height) win.setSize(width, height);
+    }, wanted);
+  }
   page.setDefaultTimeout(5_000);
   const problems = [];
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));

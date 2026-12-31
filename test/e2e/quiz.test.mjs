@@ -218,6 +218,8 @@ test('in full screen as well', async () => {
   await press('Space', 'ArrowRight', 'Space', 'ArrowRight', 'Space', 'ArrowRight');
   assert.equal(await bar(), '4 / 8 Show the words Space');
   await until(frame, 'page 2', () => viewer.pdfViewer.currentPageNumber === 2 && document.querySelector('.page[data-page-number="2"] .textLayer .endOfContent'));
+  // The covers can only be pointed at once they have been drawn.
+  for (let tries = 0; tries < 20 && !(await covered(2)).length; tries++) await t.page.waitForTimeout(25);
   assert.deepEqual((await covered(2)).sort(), ['Rightone', 'three']);
   await press('Escape'); // The test first, full screen after that.
   assert.equal(await frame.evaluate(() => document.querySelector('#quiz').hidden && document.body.classList.contains('presenting')), true);

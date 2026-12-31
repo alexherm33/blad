@@ -43,6 +43,54 @@ test('and English ones, and those of the other languages', () => {
   says('sv', [['Det är 25 %.', 'Det är 25 %.']]);
 });
 
+test('dates, fractions, kings, formulas and addresses are said the way people say them', () => {
+  says('nl', [
+    ['Op 12/05/2024, 31-12-2026 en 2026-01-02.', 'Op twaalf mei tweeduizend vierentwintig, eenendertig december tweeduizend zesentwintig en twee januari tweeduizend zesentwintig.'],
+    ['3/4 van de klas, 1/3 van 5/8, en een 7/10.', 'drie kwart van de klas, een derde van vijf achtste, en een zeven op tien.'],
+    ['Koning Willem II, Karel V en WO II.', 'Koning Willem de Tweede, Karel de Vijfde en wereldoorlog twee.'],
+    ['Hoofdstuk IV, type I en de XIXe eeuw.', 'Hoofdstuk vier, type één en de negentiende eeuw.'],
+    ['x² + 3x = 10 en E = mc²', 'x kwadraat plus drie x is gelijk aan tien en E is gelijk aan m c kwadraat'],
+    ['a ≠ b, 10⁶ en 10⁻³, p<0,05', 'a is niet gelijk aan b, tien tot de zesde en tien tot de min derde, p is kleiner dan nul komma nul vijf'],
+    ['DNA → RNA, α en Δ', 'DNA naar RNA, alfa en delta'],
+    ['Mail info@school.nl of zie https://www.example.com/a/b?c=1.', 'Mail info apenstaartje school punt N L of zie example punt com.'],
+    ['Verhouding 1:10, om 1:10, en 3:1.', 'Verhouding één op tien, om één uur tien, en drie op één.'],
+    ['p. 12 e.v., hij/zij, 5x per week, € 5/maand', 'pagina twaalf en volgende, hij of zij, vijf keer per week, vijf euro per maand'],
+    ['3 x 4 = 12 en 10-3 = 7', 'drie maal vier is gelijk aan twaalf en tien min drie is gelijk aan zeven'],
+    // What only looks like it stays as it was.
+    ['In de VS. bij ING. en NL.', 'In de VS. bij ING. en NL.'],
+    ['Een CV, een IV-infuus, XX en XY, C++ en Mix.', 'Een CV, een IV-infuus, XX en XY, C++ en Mix.'],
+    ['Het is klaar.De auto rijdt met node.js.', 'Het is klaar.De auto rijdt met node.js.'],
+  ]);
+  says('en', [
+    ['On 12/25/2024 and 05/12/2024.', 'On December twenty-fifth, twenty twenty-four and five twelve twenty twenty-four.'],
+    ['Henry VIII, World War II and Part I, but I think.', 'Henry the Eighth, World War two and Part one, but I think.'],
+    ['The 1990s, the 90s and the 1800s.', 'The nineteen nineties, the nineties and the eighteen hundreds.'],
+    ['2/3 and 9/10 of v², a 3:1 ratio, he/she', 'two thirds and nine out of ten of v squared, a three to one ratio, he or she'],
+  ]);
+});
+
+test('formulas are said the way a teacher says them, and ordinary brackets stay as they are', () => {
+  says('nl', [
+    ['x = (−b ± √(b² − 4ac)) ÷ 2a', 'x is gelijk aan haakje open min b plus of min de wortel van haakje open b kwadraat min vier a c haakje sluiten haakje sluiten gedeeld door twee a'],
+    ['2(x + 3) = 10', 'twee maal haakje open x plus drie haakje sluiten is gelijk aan tien'],
+    ['12/4 = 3 en 6 : 2 = 3', 'twaalf gedeeld door vier is gelijk aan drie en zes gedeeld door twee is gelijk aan drie'],
+    ['v = s/t en y = ax + b', 'v is gelijk aan s gedeeld door t en y is gelijk aan a x plus b'],
+    ['log₂ 8 = 3, x₁ + x₂ en n! = 6', 'log met grondtal twee van acht is gelijk aan drie, x één plus x twee en n faculteit is gelijk aan zes'],
+    ['y = x^n + 2^(n+1)', 'y is gelijk aan x tot de macht n plus twee tot de macht haakje open n plus één haakje sluiten'],
+    ['x ∈ ℝ, a = 5 m/s² en H₂O', 'x is een element van de reële getallen, a is gelijk aan vijf meter per seconde kwadraat en H twee O'],
+    // Not sums, or only an aside in one.
+    ['Hij (Jan) kwam (te laat), en/of m/v, 3 n', 'Hij (Jan) kwam (te laat), en/of m/v, drie n'],
+    ['Dag 1 (maandag): 3 + 4, klas 3! Kom.', 'Dag één (maandag): drie plus vier, klas drie! Kom.'],
+    ['Log in op je account, de x-as en Tan', 'Log in op je account, de x-as en Tan'],
+  ]);
+  says('en', [
+    ['(a + b)² = 2ab, x - 1 = 4', 'open bracket a plus b close bracket squared equals two a b, x minus one equals four'],
+    ['lim x → 0 and 6 ÷ 2 = 3', 'the limit as x approaches zero and six divided by two equals three'],
+    ['It cost tangible amounts, a cosy = nice place.', 'It cost tangible amounts, a cosy equals nice place.'],
+  ]);
+  for (const [text, said] of [['f(x) = 3x', 'f van x is gelijk aan drie x'], ['|x| < 3', 'de absolute waarde van x is kleiner dan drie'], ['sin(x) = 1', 'sinus van x is gelijk aan één']]) assert.equal(plainWords(text, 'nl').text.replace(/\s+/g, ' '), said);
+});
+
 test('every word still knows where it was on the page', () => {
   const text = 'Het kost € 1.250,50 bij Jan.';
   const { text: said, place, length } = plainWords(text, 'nl');

@@ -55,7 +55,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     const input = el('input', { type: 'checkbox', onchange: () => change({ [key]: input.checked }) });
     return { key, input, node: el('label', { class: 'player-check' }, input, el('span', {}, label)) };
   };
-  const checks = [check('Keep the text in view', 'speechFollow'), check('Mark what is read', 'speechMark'), check('Skip headers, footers and page numbers', 'speechSkip')];
+  const checks = [check('Keep the text in view', 'speechFollow'), check('Mark what is read', 'speechMark'), check('Skip headers, footers and page numbers', 'speechSkip'), check('Skip references to sources', 'speechSources')];
   const options = el('div', { class: 'player-options', hidden: true }, el('label', {}, el('span', {}, 'Volume'), volume), el('label', {}, el('span', {}, 'Stop after'), sleeper), ...checks.map(({ node }) => node));
   const news = el('p', { class: 'player-news', role: 'status' });
   const line = el('div', { class: 'player-line', role: 'progressbar', 'aria-label': 'Read so far', 'aria-valuemin': '0', 'aria-valuemax': '100' }, el('i'));
@@ -626,7 +626,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     /** The settings changed. What is read may be another list of sentences now. */
     async onSettings(changes) {
       if (!now) return;
-      if ('speechSkip' in changes && !now.list && now.sentence) {
+      if (('speechSkip' in changes || 'speechSources' in changes) && !now.list && now.sentence) {
         const spotNow = now.sentence.from.find((one) => one?.length === 2);
         const { page } = now.at;
         const playing = state === 'playing';

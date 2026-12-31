@@ -11,7 +11,7 @@ export const localVoices = () => [...naturalVoices(), ...windowsVoices()];
 /** Something to be said by a voice, with the events of an utterance. `from` is where in the text to begin. */
 export function utteranceOf(voice, { text, from = 0, rate, volume }) {
   if (voice.natural) return { text, from, voice, rate, volume };
-  return Object.assign(new window.SpeechSynthesisUtterance(text.slice(from)), { voice, lang: voice.lang, rate, volume });
+  return Object.assign(new window.SpeechSynthesisUtterance(text.slice(from).replace(/[⁻⁰¹⁴⁵⁶⁷⁸⁹₀-₉^]/gu, (sign) => (sign === '⁻' ? '-' : sign === '^' ? ' ' : sign.normalize('NFKC')))), { voice, lang: voice.lang, rate, volume });
 }
 export const utter = (utterance) => (utterance.voice?.natural ? speak(utterance) : synth().speak(utterance));
 export function silenceAll() {
