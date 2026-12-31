@@ -60,6 +60,7 @@ const mute = (voices = [['Anna', 'en-GB', true], ['Bart', 'nl-BE', true], ['Clou
         setTimeout(() => this.begin());
       },
       waiting: () => queue.length,
+      speaking: () => Boolean(queue[0]?.begun),
     });
     Object.defineProperty(window, 'speechSynthesis', { value: fake, configurable: true });
     window.SpeechSynthesisUtterance = class {
@@ -71,7 +72,11 @@ const mute = (voices = [['Anna', 'en-GB', true], ['Bart', 'nl-BE', true], ['Clou
 const said = () => t.page.evaluate(() => speechSynthesis.said.map(({ text }) => text));
 const last = async () => (await said()).at(-1);
 const heard = (text) => t.page.waitForFunction((wanted) => speechSynthesis.said.at(-1)?.text === wanted, text, { timeout: 4000 }).catch(async () => assert.fail(`expected “${text}”, heard ${JSON.stringify(await said())}`));
-const next = () => t.page.evaluate(() => speechSynthesis.next());
+/** A sentence can only end once it has begun: a change of settings may just have started it again. */
+const next = async () => {
+  await t.page.waitForFunction(() => speechSynthesis.speaking(), null, { timeout: 1000 }).catch(() => {});
+  await t.page.evaluate(() => speechSynthesis.next());
+};
 const press = (label) => t.page.click(`#player [aria-label="${label}"]`);
 const news = () => t.page.textContent('.player-news');
 async function openIt(name, pages, options) {

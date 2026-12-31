@@ -1,0 +1,50 @@
+{
+ "release": "voices-2",
+ "files": [
+  {
+   "name": "voices-license.txt",
+   "size": 1372,
+   "sha256": "60e5a1041b6a4c528f50b7aa173adc49e11d4af0b661ec2e4f77e6c9826e9568"
+  },
+  {
+   "name": "en-tokenizer.json",
+   "size": 245020,
+   "sha256": "f498428e1eafee50492f7be13dc9bfafcfc12e508cd0eb1b01c92ecd5d8c6687"
+  },
+  {
+   "name": "nl-tokenizer.json",
+   "size": 245206,
+   "sha256": "e6f610b98c427641b4ab0e1024dca7843e3d6b620871a14b204932e42c5a1736"
+  },
+  {
+   "name": "nl-voice.safetensors",
+   "size": 3884848,
+   "sha256": "be6b053e504c8345a9832c1e3676f539304a2921c416b7140ec5ebb5f95016c4"
+  },
+  {
+   "name": "en-voice.safetensors",
+   "size": 6244152,
+   "sha256": "5850f417028fb2bf6de31e5e395e56ee7a21ac0e52ef31aebd4a6a2847d72e9c"
+  },
+  {
+   "name": "en-sound.onnx",
+   "size": 41462662,
+   "sha256": "b69a3ee2e3722c1e65f9179d7e7a306286f78557acba1faf6f841c4f54ed2533"
+  },
+  {
+   "name": "nl-sound.onnx",
+   "size": 41462662,
+   "sha256": "7b94514d3ec075d83ce6bfe4adcd4390ddb35446e94887ea28fc13b03b01e1f7"
+  },
+  {
+   "name": "en-talk.onnx",
+   "size": 131703328,
+   "sha256": "58981d17e16fe76c27e29b1c6520ad276608bdef31fa784d3f8b3c151a376e94"
+  },
+  {
+   "name": "nl-talk.onnx",
+   "size": 131703328,
+   "sha256": "5e285aed6f0241b352a46831f678f624b34b02088b2ac205809125b9c9006fdf"
+  }
+ ]
+}

@@ -1,9 +1,23 @@
-// The voices that Windows has on this computer. A voice that sends the text to a server is never used.
+// The voices there are: the natural ones, once they are downloaded, and those that Windows has on this computer.
+// A voice that sends the text to a server is never used.
+import { cancel, naturalVoices, speak } from './natural.js';
 
 /** The window's own, looked up each time so that the tests can put something else there. */
 export const synth = () => window.speechSynthesis;
 
-export const localVoices = () => (synth()?.getVoices() ?? []).filter((voice) => voice.localService);
+const windowsVoices = () => (synth()?.getVoices() ?? []).filter((voice) => voice.localService);
+export const localVoices = () => [...naturalVoices(), ...windowsVoices()];
+
+/** Something to be said by a voice, with the events of an utterance. `from` is where in the text to begin. */
+export function utteranceOf(voice, { text, from = 0, rate, volume }) {
+  if (voice.natural) return { text, from, voice, rate, volume };
+  return Object.assign(new window.SpeechSynthesisUtterance(text.slice(from)), { voice, lang: voice.lang, rate, volume });
+}
+export const utter = (utterance) => (utterance.voice?.natural ? speak(utterance) : synth().speak(utterance));
+export function silenceAll() {
+  cancel();
+  synth()?.cancel();
+}
 
 /** Windows gives them a moment after the start. */
 export function voicesReady(patience = 3000) {
@@ -32,7 +46,7 @@ export function languageName(code) {
   }
 }
 /** 'Bart, Dutch (Belgium)' */
-export const voiceName = (voice) => `${voice.name.replace(/^Microsoft\s+/, '').replace(/\s+-\s+.*$/, '').replace(/\s+Desktop$/, '')}, ${languageName(voice.lang.replace('_', '-'))}`;
+export const voiceName = (voice) => voice.title ?? `${voice.name.replace(/^Microsoft\s+/, '').replace(/\s+-\s+.*$/, '').replace(/\s+Desktop$/, '')}, ${languageName(voice.lang.replace('_', '-'))}`;
 
 /** The voice someone chose for a language, or else the one that fits best. Null when there is none for it. */
 export function voiceFor(language, chosen = {}) {
@@ -40,11 +54,13 @@ export function voiceFor(language, chosen = {}) {
   const wanted = all.find((voice) => voice.name === chosen[language]);
   if (wanted) return wanted;
   const fitting = all.filter((voice) => languageOfVoice(voice) === language);
+  if (fitting[0]?.natural) return fitting[0];
   const near = navigator.languages.map((tag) => tag.toLowerCase());
   return fitting.find((voice) => near.includes(voice.lang.toLowerCase().replace('_', '-'))) ?? fitting.find((voice) => voice.default) ?? fitting[0] ?? null;
 }
 
-export const anyVoice = () => localVoices().find((voice) => voice.default) ?? localVoices()[0] ?? null;
+/** For a language that no voice speaks: a natural one, if possible in the language of Windows, or else the one of Windows. */
+export const anyVoice = () => naturalVoices().find(({ lang }) => navigator.languages.some((tag) => tag.startsWith(lang))) ?? naturalVoices()[0] ?? localVoices().find((voice) => voice.default) ?? localVoices()[0] ?? null;
 
 /** Something to say, so that a voice can be heard before it is chosen. */
 const SAMPLES = {

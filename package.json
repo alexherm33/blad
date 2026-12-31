@@ -1,7 +1,7 @@
 {
   "name": "blad",
   "productName": "Blad",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "A quiet PDF reader: read, mark up, fill in, sign and rearrange PDFs. No ads, no account, no tracking.",
   "main": "src/main/main.js",
   "private": true,
@@ -18,6 +18,7 @@
     "@tesseract.js-data/nld": "1.0.0",
     "electron": "45.8.3",
     "electron-builder": "26.18.0",
+    "onnxruntime-node": "1.31.1",
     "pdfjs-dist": "6.5.438",
     "playwright-core": "1.66.1",
     "tesseract.js": "7.0.0",
@@ -88,6 +89,25 @@
           "fra/4.0.0_best_int/*",
           "deu/4.0.0_best_int/*"
         ]
+      },
+      {
+        "from": "node_modules/onnxruntime-node",
+        "to": "node_modules/onnxruntime-node",
+        "filter": [
+          "package.json",
+          "dist/*.js",
+          "bin/napi-v6/win32/x64/onnxruntime.dll",
+          "bin/napi-v6/win32/x64/onnxruntime_binding.node"
+        ]
+      },
+      {
+        "from": "node_modules/onnxruntime-common",
+        "to": "node_modules/onnxruntime-common",
+        "filter": [
+          "package.json",
+          "dist/cjs/**/*.js",
+          "dist/cjs/package.json"
+        ]
       }
     ],
     "electronLanguages": [
@@ -116,6 +136,9 @@
       "perMachine": false,
       "artifactName": "Blad-Setup-${version}.${ext}",
       "shortcutName": "Blad"
-    }
+    },
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/bin/**"
+    ]
   }
 }

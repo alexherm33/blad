@@ -2,7 +2,8 @@
 import { el } from './dom.js';
 import { icon } from './icons.js';
 import { SPEEDS } from './speech.js';
-import { languageName, languageOfVoice, localVoices, sampleFor, synth, voiceFor, voiceName, voicesReady } from './voices.js';
+import { naturalState, onNatural } from './natural.js';
+import { languageName, languageOfVoice, localVoices, sampleFor, silenceAll, utter, utteranceOf, voiceFor, voiceName, voicesReady } from './voices.js';
 
 const COLOURS = { Yellow: '#ffd23f', Green: '#7fd48b', Blue: '#7cc4ff', Pink: '#ff9ec4', Orange: '#ffab5e' };
 /** What can be forgotten, each on its own. The documents themselves are never touched. */
@@ -57,20 +58,20 @@ export function settingsDialog({ blad, settings, change, forgotten, opening, clo
     ];
   }
 
-  function hear(voice, rate = settings().speechRate) {
+  function hear(voice) {
     quiet();
-    synth().cancel();
-    const utterance = new window.SpeechSynthesisUtterance(sampleFor(voice));
+    silenceAll();
+    const { speechRate: rate, speechVolume: volume } = settings();
+    const utterance = utteranceOf(voice, { text: sampleFor(voice), rate, volume });
     sample = utterance;
     utterance.onend = utterance.onerror = () => sample === utterance && (sample = null);
-    Object.assign(utterance, { voice, lang: voice.lang, rate, volume: settings().speechVolume });
-    synth().speak(utterance);
+    utter(utterance);
   }
 
   /** One line for each language: those that have a voice, and those that Blad can recognise in a text. */
   function voices() {
     const all = localVoices();
-    const own = [...new Set(all.map(languageOfVoice))];
+    const own = [...new Set(all.map(languageOfVoice).filter(Boolean))];
     const languages = [...own, ...['nl', 'en', 'fr', 'de'].filter((language) => !own.includes(language))];
     const lines = languages.map((language) => {
       const chosen = settings().speechVoices[language];
@@ -91,6 +92,32 @@ export function settingsDialog({ blad, settings, change, forgotten, opening, clo
     });
     for (const line of lines) line.querySelector('select').setAttribute('aria-labelledby', line.querySelector('span').id);
     return lines;
+  }
+
+  /** The voices that Blad can fetch. The line changes along while they come in. */
+  let changed = () => {};
+  onNatural(() => dialog?.isConnected && changed());
+  function natural(list) {
+    const about = el('small', { role: 'status' });
+    const button = el('button', { type: 'button', class: 'button' });
+    let shown;
+    changed = () => {
+      const { status, progress, message, size } = naturalState();
+      const megabytes = Math.round(size / 1e6);
+      const [text, label, run] = {
+        none: [`Daan for Dutch and Alba for English sound much more human than the voices of Windows. A download of ${megabytes} MB from GitHub, once. After that they work without the internet.`, 'Download', () => blad.voices.download()],
+        loading: [`Downloading: ${Math.round(progress * 100)}%. You can go on with your work.`, 'Stop', () => blad.voices.stop()],
+        failed: [message, 'Go on', () => blad.voices.download()],
+        ready: [`Daan reads Dutch and Alba reads English. They are on this computer (${megabytes} MB). For other languages Blad uses the voices of Windows.`, 'Remove', () => (quiet(), silenceAll(), blad.voices.remove())],
+      }[status];
+      about.textContent = text;
+      if (button.textContent !== label) button.textContent = label;
+      button.onclick = run;
+      if (shown && shown !== status) list.replaceChildren(...voices());
+      shown = status;
+    };
+    changed();
+    return el('div', { class: 'set-row set-natural' }, el('span', {}, 'Natural voices', about), button);
   }
 
   function reading() {
@@ -140,7 +167,8 @@ export function settingsDialog({ blad, settings, change, forgotten, opening, clo
     const list = el('div', {}, ...voices());
     if (!localVoices().length) voicesReady().then(() => list.replaceChildren(...voices()));
     return [
-      el('p', { class: 'set-note' }, 'Blad reads with the voices of Windows that work without the internet. Nothing you read leaves this computer. ', el('button', { type: 'button', class: 'link', onclick: () => blad.openSpeechSettings() }, 'Add voices in Windows')),
+      el('p', { class: 'set-note' }, 'Blad only reads with voices that are on this computer. Nothing you read leaves it. ', el('button', { type: 'button', class: 'link', onclick: () => blad.openSpeechSettings() }, 'Add voices in Windows')),
+      natural(list),
       list,
       number('speechRate', 'Speed', SPEEDS, (value) => `${value}×`),
       range('speechVolume', 'Volume', '0', '1', '0.05'),
@@ -208,7 +236,7 @@ export function settingsDialog({ blad, settings, change, forgotten, opening, clo
       if (!dialog.isConnected) return;
       dialog.close();
       dialog.remove();
-      if (sample) synth().cancel(); // Only a sample stops: a document that is being read goes on.
+      if (sample) silenceAll(); // Only a sample stops: a document that is being read goes on.
       sample = null;
       closed();
     };

@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('blad', {
   setFullScreen: call('window:fullscreen'),
   openDefaultApps: call('system:default-apps'),
   openSpeechSettings: call('system:speech'),
+  voices: { state: call('voices:state'), download: call('voices:download'), stop: call('voices:stop'), remove: call('voices:remove'), say: call('voices:say'), hush: call('voices:hush') },
   about: call('system:about'),
   ready: call('window:ready'),
   closeWindow: call('window:close-confirmed'),
@@ -51,4 +52,5 @@ contextBridge.exposeInMainWorld('blad', {
   onFullScreen: listen('fullscreen'),
   onTimer: listen('timer'),
   onUpdate: listen('update'),
+  onVoices: listen('voices'),
 });

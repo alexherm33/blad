@@ -14,6 +14,8 @@ const { RecoveryStore } = require('./recovery.js');
 const { usableBounds } = require('./bounds.js');
 const { FocusTimer, timerNews } = require('./timer.js');
 const { Updater } = require('./updates.js');
+const { VoiceFiles } = require('./voice-files.js');
+const { Speaker } = require('./speaker.js');
 const THEMES = require('../renderer/themes.json');
 
 const ORIGIN = 'app://blad';
@@ -51,6 +53,7 @@ const CSP = [
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
+  "media-src blob:",
   "font-src 'self' data: blob:",
   "connect-src 'self' data: blob:",
   "frame-src 'self'",
@@ -77,6 +80,8 @@ let closedTabs;
 let pins;
 let habits;
 let thumbnails;
+let voices;
+let speaker;
 let recovery;
 let timer;
 let updater;
@@ -157,6 +162,16 @@ async function start() {
     spawn: (...args) => childProcess.spawn(...args),
     onChange: (state) => win?.webContents.send('update', state),
   });
+  const folder = path.join(userData, 'voices');
+  voices = new VoiceFiles({
+    folder,
+    list: require('./voices.json'),
+    fetch: (...args) => electron.net.fetch(...args),
+    onChange: (state) => win?.webContents.send('voices', state),
+  });
+  speaker = new Speaker({ start: () => electron.utilityProcess.fork(path.join(__dirname, 'voice-process.js'), [folder], { serviceName: 'Blad voices' }) });
+  // Someone asked for the voices, and closed Blad before they were in.
+  voices.look().then((cut) => cut && setTimeout(() => voices.download(), 10_000));
   updater.tidy();
   lookForUpdates();
 
@@ -734,5 +749,19 @@ handle('window:close-confirmed', () => {
   win.close();
 });
 handle('system:default-apps', () => shell.openExternal('ms-settings:defaultapps'));
+/* Natural voices. The text goes to another process on this computer, and nowhere else. */
+handle('voices:state', () => voices.state);
+handle('voices:download', () => void voices.download());
+handle('voices:stop', () => voices.stop());
+handle('voices:remove', async () => {
+  await speaker.end(); // Windows doesn't delete files that are in use.
+  await voices.remove();
+});
+handle('voices:say', (text) => {
+  if (voices.state.status !== 'ready') throw new Error('The voices aren’t here');
+  return speaker.say(text);
+});
+handle('voices:hush', () => speaker.hush());
+
 handle('system:speech', () => shell.openExternal('ms-settings:speech'));
 handle('system:about', () => ({ version: app.getVersion(), packaged: app.isPackaged }));

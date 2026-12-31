@@ -11,6 +11,7 @@ import { commandPalette } from './palette.js';
 import { settingsDialog } from './settings-dialog.js';
 import { SPEEDS, speechPlayer } from './speech.js';
 import { closeTimer, startTimer } from './timer.js';
+import { startNatural } from './natural.js';
 import { startUpdates } from './updates.js';
 
 const { blad } = window;
@@ -687,6 +688,7 @@ async function openFound({ path, ...found }) {
 
 /* ---------- reading aloud ---------- */
 
+startNatural(blad).catch((error) => console.error(error));
 const speech = speechPlayer({
   blad,
   root: $('player'),
@@ -780,6 +782,7 @@ function windowCommands() {
     { id: 'startup', label: 'How Blad starts…', group: 'Blad', icon: 'settings', words: 'startup behaviour behavior launch session settings', run: () => showSettings('general') },
     { id: 'reading-settings', label: 'Settings for reading aloud…', group: 'Blad', icon: 'settings', words: 'speech voices speed colour highlight', run: () => showSettings('reading') },
     { id: 'privacy', label: 'What Blad remembers…', group: 'Blad', icon: 'settings', words: 'privacy clear history forget delete', run: () => showSettings('privacy') },
+    { id: 'voices', label: 'Natural voices…', group: 'Read aloud', icon: 'speaker', words: 'voice speech download better human robot speak', run: () => showSettings('reading') },
     { id: 'updates', label: 'Check for updates', group: 'Blad', icon: 'update', words: 'new version upgrade', run: () => (choose(null), $('update-check').click()) },
     { id: 'default-app', label: 'Always open PDFs with Blad…', group: 'Blad', icon: 'file', words: 'default app windows', run: () => blad.openDefaultApps() },
   ];

@@ -3,12 +3,15 @@
 import { ask, el } from './dom.js';
 import { icon } from './icons.js';
 import { Menu } from './menu.js';
-import { anyVoice, languageName, languageOfVoice, localVoices, synth, voiceFor, voiceName, voicesReady } from './voices.js';
+import { giveUp, naturalState, onNatural, prepare, speaks } from './natural.js';
+import { anyVoice, languageName, languageOfVoice, localVoices, silenceAll, synth, utter, utteranceOf, voiceFor, voiceName, voicesReady } from './voices.js';
 
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const SLEEP = [5, 10, 15, 30, 45, 60];
 /** A voice that hasn't said anything after this long isn't going to. */
 const SILENCE = 10_000;
+/** The natural ones have to be loaded and to calculate first, and not every computer is fast. */
+const PATIENCE = 60_000;
 
 /**
  * `settings` gives the settings of now and `change` changes them. `goTo` shows a tab, `giveKeys` gives the keys
@@ -67,10 +70,43 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
   root.append(line, el('div', { class: 'player-head' }, grip, title, place, small, close), el('div', { class: 'player-row' }, steppers, voices, speed, from, more), options, news);
   root.addEventListener('keydown', (event) => event.key !== 'Escape' && !event.ctrlKey && !/^F\d+$/.test(event.key) && event.stopPropagation());
 
-  function tell(text, action) {
+  /** `subject` is what it is about, for news that changes. */
+  function tell(text, ...actions) {
     news.replaceChildren(...(text ? [text] : []));
-    if (text && action) news.append(' ', el('button', { type: 'button', class: 'link', onclick: () => (tell(), action.run()) }, action.label));
+    for (const action of text ? actions : []) news.append(' ', el('button', { type: 'button', class: 'link', onclick: () => (tell(), action.run()) }, action.label));
+    news.dataset.subject = '';
   }
+
+  /* ---------- natural voices ---------- */
+
+  const megabytes = () => Math.round(naturalState().size / 1e6);
+  const getVoices = () => ({ label: `Get natural voices (${megabytes()} MB)`, run: download });
+  const windowsSettings = (label) => ({ label, run: () => blad.openSpeechSettings() });
+  /** For the language that is read now, when that is known. */
+  const canGet = (language) => ['none', 'failed'].includes(naturalState().status) && (!language || speaks(language));
+  /** Whoever asks for them wants to hear them, so a voice that was chosen before no longer counts. */
+  function download() {
+    change({ speechVoices: Object.fromEntries(Object.entries(settings().speechVoices).filter(([language]) => !speaks(language))) });
+    blad.voices.download();
+  }
+  function offer(language) {
+    if (!canGet(language) || !settings().offerVoices || told.has('offer') || news.textContent) return;
+    told.add('offer');
+    tell('This is a voice of Windows. Natural voices sound much better, and work without the internet too.', getVoices(), { label: 'No, thanks', run: () => change({ offerVoices: false }) });
+  }
+  onNatural((state, old) => {
+    if (!now) return;
+    const about = news.dataset.subject === 'download';
+    if (state.status === 'loading' && (about || old.status !== 'loading')) {
+      tell(`Getting the natural voices: ${Math.round(state.progress * 100)}%.`, { label: 'Stop', run: () => blad.voices.stop() });
+      news.dataset.subject = 'download';
+    } else if (state.status === 'failed' && old.status === 'loading') tell(state.message, { label: 'Go on', run: download });
+    else if (state.status === 'ready' && old.status === 'loading') {
+      tell('The natural voices are ready.');
+      again();
+    } else if (about && state.status !== 'loading') tell();
+    draw();
+  });
 
   function draw() {
     root.hidden = !now;
@@ -107,8 +143,9 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     if (key !== listed) {
       listed = key;
       const groups = new Map();
-      for (const voice of all) groups.set(languageOfVoice(voice), [...(groups.get(languageOfVoice(voice)) ?? []), voice]);
-      voices.replaceChildren(...[...groups].map(([language, some]) => el('optgroup', { label: languageName(language) }, ...some.map((voice) => el('option', { value: voice.name }, voiceName(voice))))));
+      const kind = (voice) => languageName(languageOfVoice(voice));
+      for (const voice of all) groups.set(kind(voice), [...(groups.get(kind(voice)) ?? []), voice]);
+      voices.replaceChildren(...[...groups].map(([label, some]) => el('optgroup', { label }, ...some.map((voice) => el('option', { value: voice.name }, voiceName(voice))))));
     }
     voices.disabled = !all.length;
     const voice = voiceNow();
@@ -265,7 +302,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     token++;
     clearTimeout(silence);
     spoken.clear();
-    synth()?.cancel();
+    silenceAll();
   }
 
   async function read(at, offset = 0) {
@@ -290,9 +327,8 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     const language = sentence.language ?? now.language;
     const voice = voiceFor(language, settings().speechVoices) ?? anyVoice();
     if (!voice) return noVoice();
-    const utterance = new window.SpeechSynthesisUtterance(sentence.text.slice(offset));
-    const { speechRate, speechVolume } = settings();
-    Object.assign(utterance, { voice, lang: voice.lang, rate: speechRate, volume: speechVolume });
+    const { speechRate: rate, speechVolume: volume } = settings();
+    const utterance = utteranceOf(voice, { text: sentence.text, from: offset, rate, volume });
     spoken.add(utterance);
     const current = () => mine === token && now;
     /** Set when it is known that nothing comes after this. */
@@ -304,6 +340,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
       if (state !== 'playing') state = 'playing';
       if (sleep?.until <= Date.now()) return rest(at, offset);
       foreign(language, voice);
+      if (!voice.natural) offer(language);
       if (now.at.page !== at.page || now.at.sentence !== at.sentence) await stand(at, offset);
       if (!current()) return;
       if (!now.list && now.tab.file.path) blad.spoken.keep(now.tab.file.path, at);
@@ -317,10 +354,19 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
       } else if (sleep?.page && next.page !== at.page) {
         now.until = { at: next };
         if (ended) rest(next, 0);
-      } else say(next, (await sentencesOf(next.page))[next.sentence], 0, mine);
+      } else {
+        say(next, (await sentencesOf(next.page))[next.sentence], 0, mine);
+        if (!voice.natural) return;
+        // And the one after it too: a short sentence is over before the next is ready.
+        const later = await beside(next, 1);
+        const coming = later && (await sentencesOf(later.page))[later.sentence];
+        if (!current() || !coming) return;
+        const speaker = voiceFor(coming.language ?? now.language, settings().speechVoices) ?? anyVoice();
+        if (speaker?.natural) prepare({ text: coming.text, voice: speaker }).catch(() => {});
+      }
     };
     utterance.onboundary = ({ name, charIndex, charLength }) => {
-      if (!current() || name !== 'word' || now.sentence !== sentence) return;
+      if (!current() || name !== 'word' || now.sentence !== sentence) return false;
       now.offset = offset + charIndex;
       const length = charLength || /^\S+/.exec(sentence.text.slice(now.offset))?.[0].length || 1;
       now.reading.show({ page: now.list ? sentence.page : at.page, sentence, word: [now.offset, now.offset + length], avoid: null, fresh: false });
@@ -339,16 +385,25 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     utterance.onerror = ({ error }) => {
       spoken.delete(utterance);
       if (!current() || error === 'interrupted' || error === 'canceled') return;
-      failed();
+      failed(voice);
     };
     clearTimeout(silence);
-    silence = setTimeout(() => current() && state === 'waiting' && failed(), SILENCE);
-    synth().speak(utterance);
+    silence = setTimeout(() => current() && state === 'waiting' && failed(voice), voice.natural ? PATIENCE : SILENCE);
+    utter(utterance);
   }
 
-  function failed() {
+  function failed(voice) {
+    if (voice.natural) {
+      const { at, offset } = now;
+      told.add(now.language); // One message at a time.
+      hush();
+      giveUp();
+      if (localVoices().length) read(at, offset);
+      else pause();
+      return tell('The natural voices don’t work now, so Blad uses those of Windows. After a restart it tries again.');
+    }
     pause();
-    tell('This voice doesn’t answer. Choose another one, or try again.', { label: 'Speech settings of Windows', run: () => blad.openSpeechSettings() });
+    tell('This voice doesn’t answer. Choose another one, or try again.', windowsSettings('Speech settings of Windows'));
   }
 
   /** The sleep timer is up. */
@@ -363,15 +418,17 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
 
   function foreign(language, voice) {
     if (!language || languageOfVoice(voice) === language || settings().speechVoices[language] || told.has(language)) return;
+    if (news.dataset.subject === 'download') return; // How far the voices are is more useful. The other can be said later.
     told.add(language);
-    tell(`There is no ${languageName(language)} voice on this computer, so a ${languageName(languageOfVoice(voice))} one reads it.`, { label: 'Add a voice', run: () => blad.openSpeechSettings() });
+    const other = languageName(languageOfVoice(voice));
+    tell(`There is no ${languageName(language)} voice on this computer, so ${/^[AEIOU]/.test(other) ? 'an' : 'a'} ${other} one reads it.`, canGet(language) ? getVoices() : windowsSettings('Add a voice'));
   }
 
   function noVoice() {
     hush();
     state = 'stopped';
     draw();
-    tell('Windows has no voice that works without the internet. You can add one under Voices in its speech settings; then press Read again.', { label: 'Open the speech settings', run: () => blad.openSpeechSettings() });
+    tell('Windows has no voice that works without the internet. Get the natural voices of Blad, or add one under Voices in the speech settings of Windows; then press Read again.', ...(canGet(now?.language) ? [getVoices()] : []), windowsSettings('Open the speech settings'));
   }
 
   /* ---------- what the buttons do ---------- */
@@ -537,7 +594,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     // The next sentence may be on its way already.
     if (sleep?.page) again();
   });
-  window.addEventListener('pagehide', () => synth()?.cancel());
+  window.addEventListener('pagehide', silenceAll);
   synth()?.addEventListener?.('voiceschanged', () => now && draw());
   // Something of an earlier window may still be waiting to be said.
   synth()?.cancel();

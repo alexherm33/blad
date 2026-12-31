@@ -1,6 +1,6 @@
 # Blad
 
-A PDF reader for Windows without ads, accounts or tracking. The only thing Blad does on the internet is look for new versions of itself on GitHub, which you can turn off; web links in a PDF open in your browser.
+A PDF reader for Windows without ads, accounts or tracking. Blad only uses the internet to look for new versions of itself on GitHub, which you can turn off, and to get the natural voices from there if you ask for them. Web links in a PDF open in your browser.
 
 ## Install
 
@@ -16,7 +16,7 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 |---|---|
 | Read | Tabs, search, bookmarks, links, zoom, two pages side by side, full screen, dark pages. Reopens a file where you left off. |
 | Table of contents | Click any line of a table of contents to go to its page, also when the PDF has no links there. |
-| Read aloud | Reads a document to you with the voices of Windows, sentence by sentence, without internet. |
+| Read aloud | Reads a document to you with natural voices, sentence by sentence, without sending the text anywhere. |
 | Go on where you left off | Opens your documents again the way they were, if you want that. |
 | Closed tabs | **Ctrl+Shift+T** brings back a tab you closed, at the same page. |
 | Pinned documents | Keeps the PDFs you use often at the top of the home screen. |
@@ -50,7 +50,11 @@ Click the speaker at the top right, press **Ctrl+Shift+U**, or select some text 
 
 It goes on when you minimise Blad or look at another tab. Page numbers and lines that come back at the top or bottom of every page are skipped, and columns are read one after the other. A scan has no text to read until you [make it searchable](#search-in-scans).
 
-Blad only uses voices that are installed on your computer, so nothing you read is sent anywhere. Voices that need the internet are not in the list. No voice for your language? Add one in the speech settings of Windows; **Settings > Reading aloud** has a link. Not every voice says which word it is at; then only the sentence is marked.
+**Natural voices.** The voices of Windows sound like a robot, and there may be none for your language. Blad has two that sound much more human: Daan for Dutch and Alba for English. It offers them the first time it reads such a text to you: click **Get natural voices**, or go to **Settings > Reading aloud**. It is a download of 357 MB, once. Meanwhile Blad reads on with a voice of Windows, and changes over when they are there. They work without the internet. While reading they use about 500 MB of memory. Other languages are read by the voices of Windows.
+
+The natural voices read numbers, amounts and abbreviations as words: “€ 12,50” and “blz. 3 t/m 5” sound as they should.
+
+Every voice in the list runs on your computer, so nothing you read is sent anywhere. Voices of Windows that need the internet are not in it. A few of the voices of Windows don't say which word they are at; then only the sentence is marked.
 
 ### Go on where you left off
 
@@ -134,7 +138,7 @@ The reading happens on your computer, without internet. You can keep reading and
 
 Blad looks for a new version shortly after it starts and then every few hours, and downloads it in the background. When it is ready, a button appears at the top. Click it and choose **Install and restart**: Blad first asks about unsaved changes, installs the new version and opens again with your documents. Nothing is installed until you ask for it.
 
-Only GitHub is contacted, to check for a new version and to download it. Your documents and anything about you are never sent. To stop Blad looking by itself, untick **Look for updates automatically** on the home screen. **Check for updates** there still works.
+Only GitHub is contacted, to check for a new version and to download it, and for the natural voices if you ask for them. Your documents and anything about you are never sent. To stop Blad looking by itself, untick **Look for updates automatically** on the home screen. **Check for updates** there still works.
 
 ### Unsaved work
 
@@ -159,7 +163,7 @@ npm test         # unit tests and tests that drive the real app (about a minute)
 npm run dist     # build the installer into dist\
 ```
 
-Built on Electron, [PDF.js](https://mozilla.github.io/pdf.js/), [pdf-lib](https://github.com/cantoo-scribe/pdf-lib) and, for scans, [Tesseract.js](https://github.com/naptha/tesseract.js).
+Built on Electron, [PDF.js](https://mozilla.github.io/pdf.js/), [pdf-lib](https://github.com/cantoo-scribe/pdf-lib), [ONNX Runtime](https://onnxruntime.ai) for the natural voices and, for scans, [Tesseract.js](https://github.com/naptha/tesseract.js).
 
 - `src/main` opens and saves files, prints and keeps settings. It is the only part that can touch the disk.
 - `src/renderer/shell.js` is the window: tabs, home screen, closing. Every document runs in its own frame, because PDF.js looks up form fields across the whole page and two open forms would otherwise mix.
@@ -171,6 +175,10 @@ Built on Electron, [PDF.js](https://mozilla.github.io/pdf.js/), [pdf-lib](https:
 
 - `src/main/library.js` remembers the last session, closed tabs, pinned documents and where reading aloud stopped. `src/renderer/speech.js` is the player, `speech-text.mjs` turns a page into sentences, and `viewer/reading.js` marks them. `src/renderer/palette.js` is the window behind Ctrl+K; its commands are the same ones as in the menus (`COMMANDS` in `viewer.js` and `windowCommands` in `shell.js`).
 
-Settings, the recent files list and saved signatures (encrypted for your Windows account) are in `%APPDATA%\Blad`. So are `session.json` (with the one before it in `session.previous.json`), `closed.json`, `pinned.json`, `habits.json` and the pictures in `thumbnails`. They hold where files are and where you were in them, never their text; only the pictures show a first page. **Settings > Privacy** clears each of them.
+- `src/main/voice-files.js` gets the natural voices from the release `voices-2` and checks them against `voices.json`. `speaker.js` starts a process for them (`voice-process.js`) and ends it after three minutes of rest. `voice-engine.js` makes the sound and `voice-text.js` turns numbers into words. `src/renderer/natural.js` plays it.
+
+The natural voices are made by [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) of Kyutai ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), which forbids harmful use. `build/voices.py` turns Kyutai's own files into the ones that Blad downloads. Daan comes from the [CML-TTS dataset](https://huggingface.co/datasets/ylacombe/cml-tts) and Alba is voiced by Alba MacKenna, both CC BY 4.0. They run on [ONNX Runtime](https://onnxruntime.ai) (MIT).
+
+Settings, the recent files list and saved signatures (encrypted for your Windows account) are in `%APPDATA%\Blad`. So are `session.json` (with the one before it in `session.previous.json`), `closed.json`, `pinned.json`, `habits.json` and the pictures in `thumbnails`. The natural voices are in `voices`. The lists hold where files are and where you were in them, never their text; only the pictures show a first page. **Settings > Privacy** clears each of them.
 
 If `npm run dist` stops with `spawn EPERM`, Windows refused to start the freshly built program, most likely because a virus scanner was still checking it. Wait a moment and run it again.

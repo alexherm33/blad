@@ -23,6 +23,7 @@ const CHECKED = {
   pinnedPreviews: [true, yesNo],
   rememberCommands: [true, yesNo],
   speechVoices: [{}, voices],
+  offerVoices: [true, yesNo],
   speechRate: [1, between(0.5, 3)],
   speechVolume: [1, between(0, 1)],
   speechMark: [true, yesNo],

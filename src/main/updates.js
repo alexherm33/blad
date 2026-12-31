@@ -283,4 +283,4 @@ class Updater {
   }
 }
 
-module.exports = { Updater, isNewer, offer };
+module.exports = { Updater, isNewer, offer, failure, within };
