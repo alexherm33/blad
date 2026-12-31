@@ -3,7 +3,7 @@
 import { el } from '../dom.js';
 import { FORMULA } from '../speech-math.mjs';
 import { besideEachOther, linesOf, tablesByLines, tablesByTags } from '../speech-tables.mjs';
-import { BULLET, edgesOf, joinPages, marginOf, piecesOf, speakPage } from '../speech-text.mjs';
+import { BULLET, edgesOf, joinPages, languageOf, marginOf, piecesOf, speakPage } from '../speech-text.mjs';
 import { selectedParts } from './lining.js';
 import { pdfjs } from './pdf.js';
 
@@ -76,6 +76,13 @@ export class Reading {
     }
   }
 
+  /** The language of a page. What the text tells comes first: many documents call themselves English and aren't. */
+  async #languageOn(number) {
+    const textOf = async (page) => (await this.#piecesOn(page)).map(({ str }) => str).join(' ');
+    const mine = await textOf(number);
+    return languageOf(mine) ?? languageOf([mine, await textOf(number - 1), await textOf(number + 1)].join(' ')) ?? (await this.#language);
+  }
+
   async #raw(number) {
     const pieces = await this.#piecesOn(number);
     let skip;
@@ -84,7 +91,7 @@ export class Reading {
       for (let step = 1; step <= AROUND; step++) around.push(this.#piecesOn(number - step), this.#piecesOn(number + step));
       skip = marginOf(edgesOf(pieces), (await Promise.all(around)).filter((other) => other.length).map(edgesOf));
     }
-    return speakPage(pieces, { skip, language: await this.#language, sources: !this.settings().speechSources, ...(await this.#tablesOn(number, pieces)) });
+    return speakPage(pieces, { skip, language: await this.#languageOn(number), sources: !this.settings().speechSources, ...(await this.#tablesOn(number, pieces)) });
   }
 
   /** The sentences of a page: [{ text, from, paragraph, language }]. One that runs on over the page is on the first one only. */

@@ -15,8 +15,9 @@ afterEach(async () => {
 after(() => t?.stop());
 
 /** A document with these pages, each a list of lines [text, x, y]. */
-async function make(name, pages, draw) {
+async function make(name, pages, draw, language) {
   const pdf = await PDFDocument.create();
+  if (language) pdf.setLanguage(language);
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   for (const lines of pages) {
     const page = pdf.addPage([595, 842]);
@@ -83,7 +84,7 @@ const news = () => t.page.textContent('.player-news');
 async function openIt(name, pages, options) {
   t = await launch([], options);
   await mute(options?.voices);
-  const file = await make(name, pages, options?.draw);
+  const file = await make(name, pages, options?.draw, options?.language);
   await t.answer('open', [file]);
   await t.page.click('#open');
   return t.frame();
@@ -349,6 +350,48 @@ test('two columns are read one after the other, without the line at the top of e
     await next();
   }
   assert.equal((await said()).length, 6);
+  assert.deepEqual(t.problems, []);
+});
+
+const saidBy = () => t.page.evaluate(() => speechSynthesis.said.at(-1).voice);
+const chosenVoice = () => t.page.locator('#player [aria-label=Voice]').inputValue();
+
+test('the voice that someone chooses is the one that reads, also when the language of the text isn’t clear', async () => {
+  const frame = await openIt('short.pdf', [['Osmose.', ['Diffusie.', 60, 700], ['Fotosynthese.', 60, 640]]]);
+  await frame.click('#read-aloud');
+  await heard('Osmose.');
+  assert.equal(await saidBy(), 'Anna');
+  await t.page.selectOption('#player [aria-label=Voice]', 'Bart');
+  await t.page.waitForFunction(() => speechSynthesis.said.length > 1);
+  assert.deepEqual([await saidBy(), await chosenVoice()], ['Bart', 'Bart']);
+  await next();
+  await heard('Diffusie.');
+  assert.deepEqual([await saidBy(), await chosenVoice()], ['Bart', 'Bart']);
+});
+
+test('a voice for a text that only calls itself English counts for that document, and one from the settings is heard at once', async () => {
+  const frame = await openIt('guess.pdf', [['Osmose.', ['Diffusie.', 60, 700]]], { language: 'en-US' });
+  await frame.click('#read-aloud');
+  await heard('Osmose.');
+  await t.page.selectOption('#player [aria-label=Voice]', 'Bart');
+  await t.page.waitForFunction(() => speechSynthesis.said.at(-1).voice === 'Bart');
+  assert.equal(await t.page.evaluate(() => speechSynthesis.said.filter(({ voice }) => voice === 'Bart').length), 1, 'it begins once');
+  assert.deepEqual((await t.page.evaluate(() => window.blad.getSettings())).speechVoices, {}, 'English texts keep their voice');
+  await next();
+  await heard('Diffusie.');
+  assert.deepEqual([await saidBy(), await chosenVoice(), await news()], ['Bart', 'Bart', '']);
+  assert.deepEqual(t.problems, []);
+});
+
+test('a Dutch document that calls itself English is read by the Dutch voice, its short lines too', async () => {
+  const text = ['De cel', ['De cel is de kleinste eenheid van het leven en alle planten en dieren', 60, 700], ['bestaan uit cellen, die zich ook kunnen delen als dat nodig is.', 60, 680], ['Celdeling', 60, 620]];
+  const frame = await openIt('dutch.pdf', [text], { language: 'en-US' });
+  await frame.click('#read-aloud');
+  for (const [at, line] of ['De cel', 'De cel is de kleinste eenheid van het leven en alle planten en dieren bestaan uit cellen, die zich ook kunnen delen als dat nodig is.', 'Celdeling'].entries()) {
+    if (at) await next();
+    await heard(line);
+    assert.deepEqual([await saidBy(), await chosenVoice()], ['Bart', 'Bart'], line);
+  }
   assert.deepEqual(t.problems, []);
 });
 

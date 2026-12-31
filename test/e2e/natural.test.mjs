@@ -59,6 +59,35 @@ const calls = () => voice('return test.calls');
 const news = () => t.page.textContent('.player-news');
 const read = () => t.page.keyboard.press('Control+Shift+u');
 const played = () => t.page.evaluate(() => window.played);
+const until = async (good) => {
+  for (let tries = 0; tries < 60 && !(await good()); tries++) await t.page.waitForTimeout(50);
+  assert.ok(await good());
+};
+
+test('Daan reads when he is chosen in the player or in the settings, and Alba when she is', async () => {
+  await begin('ready');
+  await read();
+  const last = (name) => t.page.waitForFunction((title) => document.querySelector('#player select').selectedOptions[0]?.textContent === title, `${name}, natural`);
+  const speaks = async (language) => {
+    for (let tries = 0; tries < 60 && (await asked()).at(-1)?.language !== language; tries++) await t.page.waitForTimeout(50);
+    assert.equal((await asked()).at(-1).language, language);
+  };
+  await speaks('en');
+  await last('Alba');
+  await t.page.selectOption('#player [aria-label=Voice]', 'Daan');
+  await speaks('nl');
+  await last('Daan');
+  await t.page.selectOption('#player [aria-label=Voice]', 'Alba');
+  await last('Alba');
+  // In the settings it is heard at once too, and not a sentence later.
+  const before = (await asked()).length;
+  await t.page.keyboard.press('Control+,');
+  await t.page.click('.set-tabs button:has-text("Reading")');
+  await t.page.locator('.set-voice:has(span:text-is("English")) select').selectOption('Daan');
+  await t.page.waitForFunction(() => document.querySelector('#player select').value === 'Daan');
+  await until(async () => (await asked()).slice(before).some(({ language }) => language === 'nl'));
+  assert.deepEqual(t.problems, []);
+});
 
 test('the first time it offers them, reads on meanwhile, and changes over when they are there', async () => {
   await begin('none', { settings: { speechVoices: { nl: 'Frank', en: 'Frank' } } });

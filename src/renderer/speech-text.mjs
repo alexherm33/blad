@@ -551,7 +551,7 @@ function tidy({ text, from }) {
 }
 
 /**
- * What to read of one page: [{ text, from, paragraph, open, language }]. `from` says for every sign of `text` where it
+ * What to read of one page: [{ text, from, paragraph, open, language, guess }]. `guess` is set when a paragraph doesn't tell its language itself. `from` says for every sign of `text` where it
  * is on the page, as [piece, offset]. `tables` are the ones that are known, as rows of cells of pieces, and `rules` the lines drawn across the page.
  * `bars` are those too, on a page with formulas.
  * Without `sources`, "[12]", "(Jansen, 2019)" and the numbers of notes are left out. `open` is set on the last one when the sentence goes on on the next page.
@@ -579,10 +579,11 @@ export function speakPage(pieces, { skip = new Set(), language, tables = [], rul
     for (const [at, line] of lines.entries()) addLine(spoken, line, at === 0, sources);
     if (!sources) spoken.without(sourcesIn(spoken.text));
     if (!/[\p{L}\p{N}]/u.test(spoken.text)) continue;
-    const spokenIn = languageOf(spoken.text) ?? language;
+    const sure = languageOf(spoken.text);
+    const spokenIn = sure ?? language;
     for (const [start, end] of sentencesIn(spoken.text, spokenIn ?? 'en')) {
       const sentence = tidy(spoken.slice(start, end));
-      if (/[\p{L}\p{N}]/u.test(sentence.text)) result.push({ ...sentence, paragraph, language: spokenIn, open: false, ...(lines.row && { row: true }) });
+      if (/[\p{L}\p{N}]/u.test(sentence.text)) result.push({ ...sentence, paragraph, language: spokenIn, ...(!sure && { guess: true }), open: false, ...(lines.row && { row: true }) });
     }
   }
   const last = result.at(-1);

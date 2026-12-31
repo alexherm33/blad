@@ -18,7 +18,7 @@ const PATIENCE = 60_000;
  * back to the document, and `isShown` says whether a tab is on screen.
  */
 export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isShown }) {
-  /** What is being read: { tab, reading, list, pages, at, sentence, offset, language }. */
+  /** What is being read: { tab, reading, list, pages, at, sentence, offset, language, guess, chosen, speaker }. */
   let now = null;
   /** 'playing', 'paused', 'stopped' or 'waiting' for the text. */
   let state = 'stopped';
@@ -153,7 +153,12 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
   }
 
   const listeners = new Set();
-  const voiceNow = () => voiceFor(now?.language, settings().speechVoices) ?? anyVoice();
+  /** Who reads a sentence. When its language is only a guess, the voice that someone chose for this document counts. */
+  function voiceOf(sentence) {
+    const own = (!sentence?.language || sentence.guess) && localVoices().find(({ name }) => name === now?.chosen);
+    return own || (voiceFor(sentence?.language ?? now?.language, settings().speechVoices) ?? anyVoice());
+  }
+  const voiceNow = () => voiceOf(now?.sentence);
 
   /* ---------- where it is on the screen ---------- */
 
@@ -292,6 +297,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     Object.assign(now, { at, offset, sentence: all[at.sentence], count: all.length });
     if (now.sentence) {
       now.language = now.sentence.language ?? now.language;
+      now.guess = !now.sentence.language || Boolean(now.sentence.guess);
       now.reading.show({ page: now.list ? now.sentence.page : at.page, sentence: now.sentence, word, avoid: avoid(), fresh });
     }
   }
@@ -320,12 +326,13 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     }
     await stand(at, offset);
     if (mine !== token) return;
+    now.speaker = voiceNow()?.name;
     say(at, now.sentence, offset, mine);
   }
 
   function say(at, sentence, offset, mine) {
     const language = sentence.language ?? now.language;
-    const voice = voiceFor(language, settings().speechVoices) ?? anyVoice();
+    const voice = voiceOf(sentence);
     if (!voice) return noVoice();
     const { speechRate: rate, speechVolume: volume } = settings();
     const utterance = utteranceOf(voice, { text: sentence.text, from: offset, rate, volume });
@@ -338,6 +345,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
       if (!current()) return;
       clearTimeout(silence);
       if (state !== 'playing') state = 'playing';
+      now.speaker = voice.name;
       if (sleep?.until <= Date.now()) return rest(at, offset);
       foreign(language, voice);
       if (!voice.natural) offer(language);
@@ -361,7 +369,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
         const later = await beside(next, 1);
         const coming = later && (await sentencesOf(later.page))[later.sentence];
         if (!current() || !coming) return;
-        const speaker = voiceFor(coming.language ?? now.language, settings().speechVoices) ?? anyVoice();
+        const speaker = voiceOf(coming);
         if (speaker?.natural) prepare({ text: coming.text, voice: speaker }).catch(() => {});
       }
     };
@@ -417,7 +425,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
   }
 
   function foreign(language, voice) {
-    if (!language || languageOfVoice(voice) === language || settings().speechVoices[language] || told.has(language)) return;
+    if (!language || languageOfVoice(voice) === language || settings().speechVoices[language] || now.chosen === voice.name || told.has(language)) return;
     if (news.dataset.subject === 'download') return; // How far the voices are is more useful. The other can be said later.
     told.add(language);
     const other = languageName(languageOfVoice(voice));
@@ -517,7 +525,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     // Where it stopped the time before. Reading writes a new place down at once.
     const last = now?.tab === tab ? now.last : settings().speechResume && tab.file.path ? await blad.spoken.get(tab.file.path) : null;
     if (mine !== token) return;
-    now = { tab, last, reading, list, pages, at, sentence: null, offset: 0, count: 0, language: now?.tab === tab ? now.language : undefined, until: null };
+    now = { tab, last, reading, list, pages, at, sentence: null, offset: 0, count: 0, language: now?.tab === tab ? now.language : undefined, chosen: now?.tab === tab ? now.chosen : undefined, guess: true, speaker: null, until: null };
     state = 'waiting';
     tell();
     draw();
@@ -567,13 +575,22 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
 
   /** The same sentence, from the word it was at, with another voice or speed. */
   const again = () => (state === 'playing' || state === 'waiting') && read(now.at, now.offset);
+  const revoice = () => now.sentence && voiceNow()?.name !== now.speaker && again();
   voices.addEventListener('change', () => {
     const voice = localVoices().find(({ name }) => name === voices.value);
     if (!voice) return;
-    // For texts in this language from now on. Also when the voice speaks another one: someone chose that.
-    change({ speechVoices: { ...settings().speechVoices, [now.language ?? languageOfVoice(voice)]: voice.name } });
+    const { language, guess } = now;
     tell();
-    again();
+    if (!language || (guess && language !== languageOfVoice(voice))) {
+      // The language isn't sure, and someone hears that it is another one. That goes for this document only.
+      now.chosen = voice.name;
+      revoice();
+      draw();
+    } else {
+      // For texts in this language from now on. Also when the voice speaks another one: someone chose that.
+      now.chosen = undefined;
+      change({ speechVoices: { ...settings().speechVoices, [language]: voice.name } });
+    }
   });
   speed.addEventListener('change', () => {
     change({ speechRate: Number(speed.value) });
@@ -634,6 +651,8 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
         const at = spotNow && (await now.reading.sentenceAt(page, spotNow));
         if (at && now) playing ? read(at) : begin(at);
       }
+      // Another voice is heard at once, and not when what was ready has been said.
+      if ('speechVoices' in changes) revoice();
       draw();
     },
     /** The document goes, or its pages were changed. */
