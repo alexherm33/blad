@@ -92,9 +92,6 @@
   --shade: rgb(0 4 10 / 0.68);
   --scene: url(/scenes/earth.webp);
   --scene-small: url(/scenes/earth-small.webp);
-  --stars-far: url(/scenes/stars-far.webp);
-  --twinkle: twinkle;
-  --stars-near: url(/scenes/stars-near.webp);
 }
 
 /* Snow in the morning: ice blue, with the deep blue of the shadows. */

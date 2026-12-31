@@ -1,7 +1,7 @@
 {
   "name": "blad",
   "productName": "Blad",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "A quiet PDF reader: read, mark up, fill in, sign and rearrange PDFs. No ads, no account, no tracking.",
   "main": "src/main/main.js",
   "private": true,
