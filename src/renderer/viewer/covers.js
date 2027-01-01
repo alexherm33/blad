@@ -35,6 +35,10 @@ export class Covers {
   #drag = null;
   /** While the document is replaced, the page numbers of the boxes don’t fit it. */
   #off = false;
+  /** What black-out.js, which makes its boxes the same way, does differently. */
+  modes = ['covering'];
+  layerClass = 'box-layer';
+  faceLabel = 'Covered. Press Enter to look';
 
   constructor({ bar, container, pdfViewer, eventBus, blad, file, toast, onUnkept, onDraw }) {
     Object.assign(this, { bar, container, pdfViewer, blad, file, toast, onUnkept, onDraw });
@@ -59,6 +63,11 @@ export class Covers {
     const copy = recovery ? (await this.blad.readRecovery(recovery).catch((error) => console.warn('Could not read the boxes:', error.message)))?.covers : null;
     const kept = copy ?? (path ? await this.blad.getCovers(path).catch((error) => console.warn('Could not read the boxes:', error.message)) : null);
     if (kept && (!recovery || kept.pages === pages)) this.boxes = kept.boxes.filter(({ page }) => page < pages).map((box) => ({ ...box, open: false }));
+    this.resume();
+  }
+
+  /** The pages are there, and the boxes fit them. */
+  resume() {
     this.#off = false;
     this.draw();
   }
@@ -68,7 +77,8 @@ export class Covers {
     return { pages: this.pdfViewer.pagesCount, boxes: this.boxes.map(plain) };
   }
 
-  #write() {
+  /** Keep the boxes for this file. */
+  write() {
     const { path } = this.file;
     // After a change of pages the numbers only fit once that has been saved.
     if (!path || this.#arrangement !== this.#onDisk) return void this.onUnkept();
@@ -78,7 +88,7 @@ export class Covers {
   /** The document was saved, maybe under another name. */
   saved() {
     this.#onDisk = this.#arrangement;
-    this.#write();
+    this.write();
   }
 
   /**
@@ -97,7 +107,7 @@ export class Covers {
     this.#selected = null;
     this.#off = false;
     this.draw();
-    this.#write();
+    this.write();
     return { map: invertMap(map, after), extra: lost, arrangement: before };
   }
 
@@ -180,7 +190,7 @@ export class Covers {
   }
 
   #layer(page, div) {
-    const node = el('div', { class: 'box-layer' });
+    const node = el('div', { class: this.layerClass });
     div.append(node);
     // PDF.js empties a page to draw it anew. This puts the boxes back before anyone sees that.
     const watch = new MutationObserver(() => node.parentNode !== div && div.append(node));
@@ -193,7 +203,7 @@ export class Covers {
   #node(box, rotation) {
     let node = this.#nodes.get(box);
     if (!node) {
-      const face = el('button', { type: 'button', class: 'box-face', 'aria-label': 'Covered. Press Enter to look', onclick: () => this.#click(box) });
+      const face = el('button', { type: 'button', class: 'box-face', 'aria-label': this.faceLabel, onclick: () => this.#click(box) });
       const again = el('button', { type: 'button', class: 'box-again', tabindex: '-1', title: 'Cover it again', 'aria-label': 'Cover it again', onclick: () => this.#turnOver(box) }, icon('cover'));
       const remove = el('button', { type: 'button', class: 'box-remove', title: 'Remove this box (Del)', 'aria-label': 'Remove this box', onclick: () => this.#remove(box) }, icon('close'));
       const handles = Object.keys(CORNERS).map((corner) => el('span', { class: `box-handle ${corner}`, dataset: { corner }, 'aria-hidden': 'true' }));
@@ -237,7 +247,7 @@ export class Covers {
     this.editing = true;
     this.#undo = [];
     this.#redo = [];
-    document.body.classList.add('covering');
+    document.body.classList.add(...this.modes);
     this.bar.hidden = false;
     this.draw();
     this.container.focus({ preventScroll: true });
@@ -248,7 +258,7 @@ export class Covers {
     this.editing = false;
     this.#drag?.abort();
     this.#selected = null;
-    document.body.classList.remove('covering');
+    document.body.classList.remove(...this.modes);
     this.bar.hidden = true;
     this.bar.replaceChildren();
     this.draw();
@@ -265,7 +275,7 @@ export class Covers {
       this.#redo = [];
     }
     this.draw();
-    this.#write();
+    this.write();
     return before;
   }
 
@@ -276,7 +286,7 @@ export class Covers {
     this.boxes = from.pop();
     this.#selected = this.boxes[at] ?? null;
     this.draw();
-    this.#write();
+    this.write();
     this.#focus();
   }
 
@@ -307,7 +317,7 @@ export class Covers {
     this.container.focus({ preventScroll: true });
   }
 
-  #removeAll() {
+  removeAll() {
     const count = this.boxes.length;
     this.#change(() => {
       this.boxes = [];
@@ -401,7 +411,7 @@ export class Covers {
       if (box && !next && Math.hypot((to[0] - from[0]) * area.width, (to[1] - from[1]) * area.height) < 3) return;
       next = shape(to);
       if (!box) {
-        preview ??= page.appendChild(el('div', { class: 'box-layer' }, el('div', { class: 'box preview' }, el('div', { class: 'box-face' }))));
+        preview ??= page.appendChild(el('div', { class: this.layerClass }, el('div', { class: 'box preview' }, el('div', { class: 'box-face' }))));
         preview.hidden = !next;
         if (next) this.#place(preview.firstChild, next);
       } else this.#place(node, next);
@@ -427,18 +437,21 @@ export class Covers {
 
   /* ---------- the bar ---------- */
 
+  /** What is in the bar while boxes are made. `button` makes one. */
+  barParts(button) {
+    return [
+      el('p', {}, 'Drag a box over what you want to cover.'),
+      this.boxes.length ? (this.anyOpen ? button('Cover all again', () => this.showAll(false)) : button('Show all', () => this.showAll())) : null,
+      this.boxes.length ? button('Remove all', () => this.removeAll()) : null,
+      button('Done', () => this.stop(), 'primary'),
+    ];
+  }
+
   #drawBar() {
     if (!this.editing) return;
     const button = (label, run, kind = '') => el('button', { type: 'button', class: `button ${kind}`, dataset: { does: label }, onclick: run }, label);
     const had = this.bar.contains(document.activeElement) && document.activeElement.dataset.does;
-    this.bar.replaceChildren(
-      ...[
-        el('p', {}, 'Drag a box over what you want to cover.'),
-        this.boxes.length ? (this.anyOpen ? button('Cover all again', () => this.showAll(false)) : button('Show all', () => this.showAll())) : null,
-        this.boxes.length ? button('Remove all', () => this.#removeAll()) : null,
-        button('Done', () => this.stop(), 'primary'),
-      ].filter(Boolean),
-    );
+    this.bar.replaceChildren(...this.barParts(button).filter(Boolean));
     // Show all and Cover all again take each other’s place.
     const other = { 'Show all': 'Cover all again', 'Cover all again': 'Show all' };
     if (had) [...this.bar.querySelectorAll('button')].find(({ dataset }) => dataset.does === had || dataset.does === other[had])?.focus();

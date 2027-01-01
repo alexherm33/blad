@@ -45,6 +45,7 @@ export function settingsDialog({ blad, settings, change, forgotten, opening, clo
       check('rememberClosed', 'Remember closed tabs after Blad is closed', 'Off: only until you close Blad.'),
       row('Closed tabs to remember', limit),
       check('autoUpdate', 'Look for updates automatically'),
+      check('linkPreviews', 'Show where a link leads when I point at it', 'For links to another place in the same document.'),
       check('rememberCommands', 'Put the commands I use most at the top of Ctrl+K'),
     ];
   }

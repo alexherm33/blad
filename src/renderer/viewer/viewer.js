@@ -16,13 +16,16 @@ import { Rail } from './rail.js';
 import { HIGHLIGHT_OPTION, Tools } from './tools.js';
 import { watchSelecting } from './selecting.js';
 import { watchContents } from './contents.js';
+import { watchLinks } from './link-preview.js';
 import { unfinishedDrawings, watchShapes } from './shapes.js';
 import { SafetyCopy, withUnfinished } from './safety.js';
 import { finishTyping } from './typing.js';
 import { Quiz } from './quiz.js';
 import { Covers } from './covers.js';
+import { BlackOut, findRest, makeCopy, restList } from './black-out.js';
 import { Reading } from './reading.js';
 import { pageMap } from '../box-math.mjs';
+import { nameGives } from '../redact-text.mjs';
 import { StudySummary } from './study.js';
 import { addCopyButton, quotation } from './copying.js';
 import { askPaper } from './paper.js';
@@ -153,7 +156,7 @@ const tools = new Tools({
   stamps: { list: () => settings.stamps ?? [], keep: (stamps) => host.changeSettings({ stamps }) },
   onError: toast,
   onBar: (bar) => addCopyButton(bar, copyWithSource),
-  onUse: () => covers.stop(), // Choosing a tool ends covering.
+  onUse: () => boxing()?.stop(), // Choosing a tool ends making boxes.
 });
 watchSelecting({ container, eventBus, ready: () => ['select', 'highlight'].includes(tools.current) });
 watchShapes({ container, pdfViewer, tools });
@@ -201,7 +204,7 @@ const textMenu = new Menu(() => [
   { label: 'Read from here', disabled: !spotted && 'There is no text here.', run: () => host.readAloud(spotted) },
 ]);
 container.addEventListener('contextmenu', async (event) => {
-  if (!event.target.closest('.textLayer') || isTyping(event.target) || presenting() || quiz.running || covers.editing) return;
+  if (!event.target.closest('.textLayer') || isTyping(event.target) || presenting() || quiz.running || boxing()) return;
   event.preventDefault();
   const { target, clientX, clientY } = event;
   spotted = await reader.placeUnder({ target, clientX, clientY });
@@ -213,6 +216,32 @@ container.addEventListener('contextmenu', async (event) => {
 const quiz = new Quiz({ bar: $('quiz'), container, pdfViewer, eventBus, titleOf: (colour) => settings.colourNames?.[colour] || colour });
 // Boxes that aren't kept for the file yet go along in the safety copy.
 const covers = new Covers({ bar: $('covering'), container, pdfViewer, eventBus, blad, file, toast, onUnkept: () => safety.touch(), onDraw: (boxes) => rail.setBoxes(boxes) });
+const blackOut = new BlackOut({
+  bar: $('blacking'),
+  container,
+  pdfViewer,
+  eventBus,
+  blad,
+  file,
+  toast,
+  onSave: () => saveBlackedOut(),
+  onStop() {
+    covers.draw(); // What lies under those was free for a while.
+    // Nobody should think that the document itself is safe to send now.
+    if (blackOut.boxes.length && !gone) toast('Nothing is blacked out yet. Your boxes are still there when you come back.');
+  },
+});
+/** The one of the two that is making boxes. */
+const boxing = () => [covers, blackOut].find(({ editing }) => editing);
+const linkPreview = watchLinks({
+  container,
+  pdfViewer,
+  eventBus,
+  getDoc: () => doc,
+  mayShow: () => settings.linkPreviews !== false && Boolean(doc) && !changing && !boxing() && !quiz.running && !presenting() && ['select', 'highlight'].includes(tools.current) && !document.querySelector('dialog[open], :popover-open'),
+  hiddenOn: (page) => covers.boxes.filter((box) => box.page === page && !box.open),
+  labelOf: (page) => labels?.[page - 1] || page,
+});
 const summary = new StudySummary({
   info: () => ({ doc, name: file.name, labels }),
   names: { get: () => settings, set: (changes) => host.changeSettings(changes) },
@@ -250,7 +279,7 @@ async function testMarks(marks) {
   await inFront(); // While it looked, the user may have gone to another document.
   if (gone || document.querySelector('dialog[open]')) return;
   if (tools.current !== 'select') await tools.use('select');
-  covers.stop();
+  boxing()?.stop();
   covers.showAll(false); // They come back covered after the test.
   if (quiz.start(marks)) return clearPage();
   const answer = await ask({
@@ -265,8 +294,79 @@ async function coverAnswers() {
   if (!doc || presenting()) return;
   if (covers.editing) return covers.stop();
   quiz.stop();
+  blackOut.stop();
   if (tools.current !== 'select') await tools.use('select');
   covers.start();
+}
+
+/* ---------- blacking out ---------- */
+
+async function startBlackOut() {
+  if (!doc || presenting()) return;
+  if (blackOut.editing) return blackOut.stop();
+  if (!(await mayChangePages())) return;
+  quiz.stop();
+  covers.stop();
+  if (tools.current !== 'select') await tools.use('select');
+  blackOut.start();
+}
+
+/** Saving while the boxes are on screen can only mean the copy. The document itself would have everything in it. */
+const orBlackOut = (run) => (...options) => (blackOut.editing && blackOut.boxes.length ? saveBlackedOut() : run(...options));
+
+async function saveBlackedOut() {
+  if (!doc || changing || isReading() || !blackOut.boxes.length) return;
+  // Boxes that are changed meanwhile are for the next copy.
+  const { boxes } = blackOut.forCopy();
+  const pages = [...new Set(boxes.map(({ page }) => page + 1))];
+  let copying = null;
+  try {
+    const made = await withJob('Looking at the pages…', async ({ signal, say }) => {
+      const bytes = await currentBytes();
+      copying = openPdf(bytes.slice(), { password });
+      const whole = await copying.promise;
+      const rest = await findRest(whole, boxes, { signal, onProgress: (page, all) => say(`Looking at page ${page} of ${all}…`) });
+      await inFront();
+      signal.throwIfAborted();
+      const answer = await ask({
+        title: 'Save a blacked-out copy?',
+        text: `${pages.length === 1 ? 'Page' : 'Pages'} ${formatPages(pages)} ${pages.length === 1 ? 'becomes a picture' : 'become pictures'}, so that nothing is left under the boxes. Text on ${pages.length === 1 ? 'that page' : 'those pages'} can’t be selected any more. Bookmarks, attachments and details such as the author stay out of the copy. This document doesn’t change.`,
+        content: restList(rest),
+        buttons: rest.found.length
+          ? [{ label: 'Save anyway…', value: true }, { label: 'Go back', value: null, kind: 'primary' }]
+          : [{ label: 'Cancel', value: null }, { label: 'Save…', value: true, kind: 'primary' }],
+      });
+      if (!answer) return null;
+      const data = await makeCopy(whole, bytes, {
+        boxes,
+        password,
+        protection: await protection(),
+        signal,
+        onProgress: (page, all) => say(`Blacking out page ${page} of ${all}…`),
+        askAll: () =>
+          ask({
+            title: 'Make every page a picture?',
+            text: 'This PDF is made in a way that Blad can’t be sure nothing private stays behind in the other pages. As pictures they are certain to be clean, but you can’t select their text any more.',
+            buttons: [{ label: 'Cancel', value: null }, { label: 'Make pictures', value: true, kind: 'primary' }],
+          }),
+      });
+      return data && { data, terms: rest.terms };
+    });
+    if (!made || gone) return;
+    await inFront();
+    const base = file.name.replace(/\.pdf$/i, '');
+    const result = await blad.saveAs({ name: nameGives(base, made.terms) ? 'Blacked-out copy.pdf' : `${base}, blacked out.pdf`, dir: folderOf(file.path), data: made.data, source: file.path, taken: host.otherPaths({ unsaved: true }) });
+    if (result.canceled) return;
+    if (!result.ok) return void (await failed('Can’t save this copy', result.message));
+    blackOut.finish();
+    toast(`Saved ${result.name}`, { label: 'Open', run: () => host.openWritten(result.path) });
+  } catch (error) {
+    if (gone) return;
+    if (error.name === 'AbortError') return toast('Stopped. Nothing was saved.');
+    await failed('Can’t black this out', `${error.message} No copy was saved.`);
+  } finally {
+    await copying?.destroy();
+  }
 }
 
 $('summary').addEventListener('click', openSummary);
@@ -312,6 +412,8 @@ async function open(bytes, view = {}, selected) {
   quiz.stop();
   summary.close();
   covers.clear();
+  blackOut.clear();
+  linkPreview.hide();
   watchChanges(doc.annotationStorage);
 
   const ready = new Promise((resolve) => eventBus.on('pagesinit', resolve, { once: true }));
@@ -708,7 +810,9 @@ async function putTogether(sources, { change, spare, done, focus, page }) {
   let size = pageUndo.reduce((sum, { bytes }) => sum + bytes.byteLength, 0);
   while (pageUndo.length > UNDO_STEPS || (pageUndo.length > 1 && size > UNDO_BYTES)) size -= pageUndo.shift().bytes.byteLength;
   await open(after, { ...(await currentView()), page: page ?? (focus ? focus[0] + 1 : pdfViewer.currentPageNumber) }, focus);
-  step.covers = covers.move({ map: pageMap(sources, count, doc.numPages) }, doc.numPages);
+  const moved = { map: pageMap(sources, count, doc.numPages) };
+  step.covers = covers.move(moved, doc.numPages);
+  step.blackOut = blackOut.move(moved, doc.numPages);
   changed();
   pagesChangedAt = revision;
   toast(done, { label: 'Undo', run: undoPages });
@@ -743,6 +847,7 @@ async function stepPages(from, to, busy, done) {
       const rest = [...pageRedo];
       await open(step.bytes, { ...(await currentView()), page: step.page });
       now.covers = covers.move(step.covers, doc.numPages);
+      now.blackOut = blackOut.move(step.blackOut, doc.numPages);
       if (step.dirty) changed();
       else {
         setDirty(false);
@@ -888,8 +993,25 @@ function hasScans() {
 
 /** Page numbers must stay the same while pages are being read. */
 function isReading() {
-  if (reading) toast('Blad is still reading the scans. Stop that first to change pages.');
+  if (reading) toast(reading.wait);
   return Boolean(reading);
+}
+
+/** Something that takes a while, with a Stop. The pages stay as they are meanwhile. */
+async function withJob(text, run) {
+  const job = $('job');
+  const [say, stop] = job.children;
+  const abort = new AbortController();
+  reading = { stop: () => abort.abort(), wait: 'Blad is still making a copy. Stop that first.' };
+  stop.onclick = reading.stop;
+  say.textContent = text;
+  job.hidden = false;
+  try {
+    return await run({ signal: abort.signal, say: (words) => (say.textContent = words) });
+  } finally {
+    reading = null;
+    job.hidden = true;
+  }
 }
 
 async function makeSearchable() {
@@ -903,7 +1025,7 @@ async function makeSearchable() {
   const job = $('job');
   const [say, stop] = job.children;
   const abort = new AbortController();
-  reading = { stop: () => abort.abort() };
+  reading = { stop: () => abort.abort(), wait: 'Blad is still reading the scans. Stop that first to change pages.' };
   stop.onclick = reading.stop;
   say.textContent = 'Getting ready to read…';
   job.hidden = false;
@@ -971,6 +1093,7 @@ function askPages({ title, text, button, value }) {
 
 async function print() {
   if (!doc) return;
+  if (blackOut.editing && blackOut.boxes.length) return toast('This would print what is under the boxes. Save the blacked-out copy first, and print that one.');
   const total = doc.numPages;
   const pages = total === 1 ? [1] : await askPages({ title: 'Print', text: `Pages to print. This document has ${total}; you choose the printer next.`, button: 'Continue', value: `1-${total}` });
   if (!pages) return;
@@ -1154,8 +1277,8 @@ const panel = (name, label, words) => ({ label, group: 'Go to', icon: 'rail', wo
  * `words` are other names for it, `on` says whether it is ticked, and `off` why it can't be done now.
  */
 const COMMANDS = {
-  save: { label: 'Save', key: 'Ctrl+S', group: 'File', icon: 'save', words: 'keep write store', off: () => !dirty && 'There is nothing to save.', run: save },
-  'save-as': { label: 'Save as…', key: 'Ctrl+Shift+S', group: 'File', icon: 'save', words: 'copy export rename', run: saveAs },
+  save: { label: 'Save', key: 'Ctrl+S', group: 'File', icon: 'save', words: 'keep write store', off: () => !dirty && !(blackOut.editing && blackOut.boxes.length) && 'There is nothing to save.', run: orBlackOut(save) },
+  'save-as': { label: 'Save as…', key: 'Ctrl+Shift+S', group: 'File', icon: 'save', words: 'copy export rename', run: orBlackOut(saveAs) },
   print: { label: 'Print…', key: 'Ctrl+P', group: 'File', icon: 'print', words: 'paper printer', run: print },
   'show-in-folder': { label: 'Show in folder', group: 'File', icon: 'folder', words: 'open file location explorer path where', off: () => !file.path && 'This document isn’t saved yet.', run: () => blad.showInFolder(file.path) },
   details: { label: 'Document details', group: 'File', icon: 'file', words: 'properties info metadata size author title', run: showDetails },
@@ -1196,8 +1319,8 @@ const COMMANDS = {
   image: tool('image', 'Put an image on the page', undefined, 'picture photo insert annotate'),
   stamp: tool('stamp', 'Stamp', 'M', 'approved draft annotate'),
   sign: tool('sign', 'Sign', 'S', 'signature autograph initials'),
-  undo: { label: 'Undo', key: 'Ctrl+Z', group: 'Mark up', icon: 'rotateLeft', words: 'revert mistake', off: () => busyWith() || (!editState.hasSomethingToUndo && !pageUndo.length && !covers.editing && 'There is nothing to undo.'), run: undo },
-  redo: { label: 'Redo', key: 'Ctrl+Y', group: 'Mark up', icon: 'rotateRight', words: 'again', off: () => busyWith() || (!editState.hasSomethingToRedo && !pageRedo.length && !covers.editing && 'There is nothing to redo.'), run: redo },
+  undo: { label: 'Undo', key: 'Ctrl+Z', group: 'Mark up', icon: 'rotateLeft', words: 'revert mistake', off: () => busyWith() || (!editState.hasSomethingToUndo && !pageUndo.length && !boxing() && 'There is nothing to undo.'), run: undo },
+  redo: { label: 'Redo', key: 'Ctrl+Y', group: 'Mark up', icon: 'rotateRight', words: 'again', off: () => busyWith() || (!editState.hasSomethingToRedo && !pageRedo.length && !boxing() && 'There is nothing to redo.'), run: redo },
 
   'turn-left': { label: 'Turn the selected pages left', group: 'Pages', icon: 'rotateLeft', words: 'rotate page', off: onScreen, run: () => turn(-90) },
   'turn-right': { label: 'Turn the selected pages right', group: 'Pages', icon: 'rotateRight', words: 'rotate page', off: onScreen, run: () => turn(90) },
@@ -1206,6 +1329,7 @@ const COMMANDS = {
   'add-files': { label: 'Add PDFs or images…', group: 'Pages', icon: 'plus', words: 'insert merge combine pages', off: onScreen, run: insertFiles },
   'blank-page': { label: 'Add a blank page', group: 'Pages', icon: 'plus', words: 'insert empty new', off: onScreen, run: insertBlank },
   'note-page': { label: 'Add a note page…', group: 'Pages', icon: 'plus', words: 'insert lined squared paper', off: onScreen, run: addNotePage },
+  'black-out': { label: 'Black out private details…', group: 'Pages', icon: 'blackOut', words: 'redact redaction censor anonymise anonymize hide remove privacy sensitive black bar', on: () => blackOut.editing, off: onScreen, run: startBlackOut },
   searchable: { label: 'Make scans searchable…', group: 'Pages', icon: 'find', words: 'ocr recognise recognize text scan', off: () => onScreen() || (reading ? 'Blad is reading them now.' : false), run: makeSearchable },
 
   'copy-source': { label: 'Copy with source', key: 'Ctrl+Shift+C', group: 'Study', icon: 'copy', words: 'cite quote reference citation', off: () => !selectedParts(container, 'marker').length && 'Select some text first.', run: copyWithSource },
@@ -1219,6 +1343,8 @@ const COMMANDS = {
   'read-start': { label: 'Read aloud from the beginning', group: 'Read aloud', icon: 'speaker', words: 'speak speech voice listen start', run: () => host.readAloud('start') },
   'read-page': { label: 'Read aloud from this page', group: 'Read aloud', icon: 'speaker', words: 'speak speech voice listen current', run: () => host.readAloud('page') },
   'read-pages': { label: 'Read some pages aloud…', group: 'Read aloud', icon: 'speaker', words: 'speak speech voice listen range', off: onScreen, run: () => host.readAloud('pages') },
+
+  'read-file': { label: 'Save as a sound file…', group: 'Read aloud', icon: 'speaker', words: 'audio mp3 m4a record recording export listen phone podcast audiobook voice', off: onScreen, run: () => host.saveSound() },
 
   keys: { label: 'Keyboard shortcuts', key: 'F1', group: 'Blad', icon: 'keyboard', words: 'help hotkeys', run: showKeys },
 };
@@ -1252,9 +1378,9 @@ new Menu(
     { label: 'Pinned to the home screen', checked: host.isPinned(), disabled: !file.path && 'This document isn’t saved yet.', run: host.togglePin },
     { label: 'Recently closed…', run: host.showClosed },
     '-',
-    ...['copy-pages', 'add-files', 'blank-page', 'note-page', 'searchable'].map((id) => item(id)),
+    ...['copy-pages', 'add-files', 'blank-page', 'note-page', 'searchable', 'black-out'].map((id) => item(id)),
     '-',
-    ...['read', 'copy-source', 'summary', 'test', 'cover'].map((id) => item(id)),
+    ...['read', 'read-file', 'copy-source', 'summary', 'test', 'cover'].map((id) => item(id)),
     covers.boxes.length && item('cover-all'),
     '-',
     item('back'),
@@ -1279,7 +1405,7 @@ const sheetMenu = new Menu(() => [
   item('delete-pages', { label: 'Delete' }),
 ]);
 
-$('save').addEventListener('click', save);
+$('save').addEventListener('click', orBlackOut(save));
 $('print').addEventListener('click', print);
 $('read-aloud').addEventListener('click', () => host.toggleReading());
 $('find').addEventListener('click', () => (findBar.isOpen ? findBar.close() : findBar.open()));
@@ -1333,7 +1459,7 @@ function showKeys() {
     'Stop using a tool': 'Esc',
     'Test yourself: show, knew it, not yet': 'Space, →, ←',
     'Cover the answers': 'C',
-    'While covering: remove or move a box': 'Del, arrows',
+    'While making boxes: remove or move one': 'Del, arrows',
     'Page rail': 'F4',
     'Back to where a link was, forward again': 'Alt+←, Alt+→',
     'Move the selected pages (in the rail)': 'Alt+↑, Alt+↓',
@@ -1438,14 +1564,14 @@ function goAgain(page) {
 }
 
 function undo() {
-  if (covers.editing) return covers.undo(); // Only the boxes.
+  if (boxing()) return boxing().undo(); // Only the boxes.
   if (quiz.running) return; // The marks would go from under their covers.
   if (editState.hasSomethingToUndo) eventBus.dispatch('editingaction', { source: window, name: 'undo' });
   else undoPages();
 }
 
 function redo() {
-  if (covers.editing) return covers.redo();
+  if (boxing()) return boxing().redo();
   if (quiz.running) return;
   if (editState.hasSomethingToRedo) eventBus.dispatch('editingaction', { source: window, name: 'redo' });
   else redoPages();
@@ -1459,7 +1585,7 @@ function isSpeechKey({ key, ctrlKey, shiftKey, altKey }) {
 }
 
 const withCtrl = {
-  s: (event) => (event.shiftKey ? saveAs() : save()),
+  s: (event) => orBlackOut(event.shiftKey ? saveAs : save)(),
   p: print,
   f: () => findBar.open(String(getSelection()).trim().slice(0, 100)),
   g: (event) => findBar.next(event.shiftKey),
@@ -1490,9 +1616,9 @@ function onKey(event) {
       return;
     }
   }
-  if (covers.editing && !event.ctrlKey && !event.altKey && !isTyping(event.target) && !document.querySelector(':popover-open')) {
+  if (boxing() && !event.ctrlKey && !event.altKey && !isTyping(event.target) && !document.querySelector(':popover-open')) {
     if (event.key === 'Escape' && host.shortcut(event)) return;
-    if (covers.key(event)) {
+    if (boxing().key(event)) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -1555,7 +1681,7 @@ function present(on) {
   if (!doc || on === presenting()) return;
   document.body.classList.toggle('presenting', on);
   if (on) {
-    covers.stop();
+    boxing()?.stop();
     before = { ...viewNow(), scroll: pdfViewer.scrollMode };
     tools.use('select');
     pdfViewer.spreadMode = SpreadMode.NONE;
@@ -1650,6 +1776,8 @@ const api = {
     quiz.stop();
     summary.close();
     covers.clear();
+    blackOut.clear();
+    linkPreview.hide();
     rail.destroy();
     pdfViewer.setDocument(null);
     task?.destroy();
@@ -1730,7 +1858,7 @@ const api = {
   onKey,
 };
 // For the automated tests.
-window.viewer = { api, pdfViewer, eventBus, tools, rail, quiz, covers, changePages: (sources) => rebuild(sources, { done: 'Changed' }), get doc() { return doc; }, get dirty() { return dirty; }, currentBytes };
+window.viewer = { api, pdfViewer, eventBus, tools, rail, quiz, covers, blackOut, changePages: (sources) => rebuild(sources, { done: 'Changed' }), get doc() { return doc; }, get dirty() { return dirty; }, currentBytes };
 
 applySettings(settings);
 // In a narrow window the rail lies over the page, so it only opens when asked for.
@@ -1776,6 +1904,7 @@ async function start() {
       rail.show(file.view.rail.panel);
     }
     await covers.load(doc.numPages);
+    blackOut.resume();
     for (const part of controls) part.inert = false;
     if (host.isActive()) api.onShow();
     setDirty(false);

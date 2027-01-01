@@ -22,6 +22,7 @@ const CHECKED = {
   pinnedSort: ['own', oneOf('own', 'name', 'opened')],
   pinnedPreviews: [true, yesNo],
   rememberCommands: [true, yesNo],
+  linkPreviews: [true, yesNo],
   speechVoices: [{}, voices],
   offerVoices: [true, yesNo],
   speechRate: [1, between(0.5, 3)],

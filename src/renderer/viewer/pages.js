@@ -1,6 +1,7 @@
 // Everything that changes which pages a PDF has. PDF.js rebuilds the document
 // (forms, bookmarks and tags included); pdf-lib turns pages and makes blank ones.
 import { addedLabels, labelRanges } from '../page-math.mjs';
+import { putPicture, takeOut } from '../redact-pdf.mjs';
 import { openPdf, pdfjs } from './pdf.js';
 
 let pdfLib;
@@ -97,6 +98,27 @@ function tuckAway(context, { PDFName, PDFDict, PDFArray, PDFString, PDFHexString
     if (!loose || !(dict instanceof PDFDict) || type(dict) === PDFName.of('XRef')) continue;
     for (const [key, value] of dict.entries()) if (holds(value)) dict.set(key, context.register(value));
   }
+}
+
+/** Pages become the pictures in `pictures`, and nothing of them stays in the file. Returns { data, trimmed }. */
+export async function takeOutPages(bytes, pictures, protection) {
+  let trimmed;
+  const data = await rewrite(bytes, protection, async (doc, lib) => (trimmed = await takeOut(doc, lib, pictures)));
+  return { data, trimmed };
+}
+
+/** A new PDF of pictures only, that never had anything else in it. Each has { view, rotate } of its page too. */
+export async function picturesPdf(pictures, protection) {
+  const lib = await loadPdfLib();
+  const doc = await lib.PDFDocument.create({ updateMetadata: false });
+  for (const picture of pictures) {
+    const page = doc.addPage();
+    page.setRotation(lib.degrees(picture.rotate));
+    if (picture.userUnit !== 1) page.node.set(lib.PDFName.of('UserUnit'), doc.context.obj(picture.userUnit));
+    await putPicture(doc, lib, page.node, picture);
+  }
+  if (protection) doc.encrypt(encryption(protection));
+  return doc.save();
 }
 
 /** Turn pages by `angle` degrees clockwise. `pages` holds zero-based indices. */

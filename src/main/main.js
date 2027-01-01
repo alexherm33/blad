@@ -431,6 +431,34 @@ handle('files:save-as', async ({ name, dir, data, kind = 'pdf', source, taken = 
   }
 });
 
+/* A sound file. The place is chosen first, because making it can take long. Only such a place can be written to. */
+const sounds = new Set();
+handle('sound:choose', async ({ name, dir }) => {
+  const extension = path.extname(name).slice(1) === 'wav' ? 'wav' : 'm4a';
+  const result = await dialog.showSaveDialog(win, {
+    defaultPath: path.join(dir || app.getPath('documents'), path.basename(name)),
+    filters: [{ name: 'Sound', extensions: [extension] }],
+  });
+  if (result.canceled || !result.filePath) return null;
+  let file = path.resolve(result.filePath);
+  if (path.extname(file).toLowerCase() !== `.${extension}`) {
+    file += `.${extension}`;
+    // Windows asked about the name without it, so nobody agreed to replacing this one.
+    for (let number = 2; await fs.stat(file).catch(() => null); number++) file = `${path.resolve(result.filePath)} (${number}).${extension}`;
+  }
+  sounds.add(file);
+  return { path: file, name: path.basename(file) };
+});
+handle('sound:write', async ({ path: file, data }) => {
+  if (!sounds.has(file)) return { ok: false, message: 'Choose a place for the sound file first.' };
+  try {
+    await writeAtomic(file, data);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+});
+
 /* Search a folder. The window only gets what is in the folder that the user picked. */
 handle('folder:pick', async () => {
   const result = await dialog.showOpenDialog(win, {
@@ -448,7 +476,7 @@ handle('folder:list', () => (settings.data.searchFolder ? listFolder(settings.da
 handle('folder:read', (file) => readInFolder(settings.data.searchFolder, file));
 
 handle('files:show', (file) => {
-  if (isWritable(file)) shell.showItemInFolder(file);
+  if (isWritable(file) || sounds.has(file)) shell.showItemInFolder(file);
 });
 
 function touchRecent(file) {

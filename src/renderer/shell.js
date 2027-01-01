@@ -10,6 +10,7 @@ import { moveScene } from './scenes.js';
 import { commandPalette } from './palette.js';
 import { settingsDialog } from './settings-dialog.js';
 import { SPEEDS, speechPlayer } from './speech.js';
+import { soundRecorder } from './recording.js';
 import { closeTimer, startTimer } from './timer.js';
 import { startNatural } from './natural.js';
 import { startUpdates } from './updates.js';
@@ -705,6 +706,8 @@ speech.onChange(() => {
   for (const tab of tabs) tab.api?.onReading(speech.tab === tab ? speech.state : null);
 });
 
+const recorder = soundRecorder({ blad, root: $('recording'), speech, showVoices: () => showSettings('reading') });
+
 /** The button and the key: begin, or else pause and go on. */
 function toggleReading(tab) {
   if (speech.tab === tab && speech.state !== 'stopped') speech.toggle();
@@ -1042,7 +1045,7 @@ async function closeAll(last) {
   if (closing) return;
   closing = true;
   try {
-    if (!(await settleAll())) return;
+    if (!(await recorder.settle()) || !(await settleAll())) return;
     if (last && !(await last(tabs.map((tab) => tab.file.path).filter(Boolean)))) return;
     if (keeping && used) await blad.session.save(sessionNow());
     keeping = false;
@@ -1122,6 +1125,7 @@ window.connectViewer = (frameWindow) => {
     /** Another document, or the same one with other pages. */
     pagesChanged: () => speech.changed(tab),
     readAloud: (from) => speech.start(tab, from),
+    saveSound: () => recorder.start(tab),
     toggleReading: () => toggleReading(tab),
     /** The user shows where the file went. */
     async locate() {

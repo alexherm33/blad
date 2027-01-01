@@ -16,7 +16,9 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 |---|---|
 | Read | Tabs, search, bookmarks, links, zoom, two pages side by side, full screen, dark pages. Reopens a file where you left off. |
 | Table of contents | Click any line of a table of contents to go to its page, also when the PDF has no links there. |
+| Link preview | Point at a link inside the document, and a small window shows where it leads. |
 | Read aloud | Reads a document to you with natural voices, sentence by sentence, without sending the text anywhere. |
+| Sound file | Has pages read into a file that you can play on your phone. |
 | Go on where you left off | Opens your documents again the way they were, if you want that. |
 | Closed tabs | **Ctrl+Shift+T** brings back a tab you closed, at the same page. |
 | Pinned documents | Keeps the PDFs you use often at the top of the home screen. |
@@ -29,6 +31,7 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 | Recover | Offers unsaved work back after a crash or power cut. |
 | Fill in and sign | Form fields, including sums the form works out itself. Draw, type or photograph a signature. |
 | Pages | Turn, move, delete, add, copy to a new PDF. Combine PDFs and images. Page changes can be undone. |
+| Black out | Makes a copy of a PDF in which private details are really gone, not just covered. |
 | Note pages | Add a lined or squared page next to a slide to write or draw on. |
 | Copy with source | Copies the selected text as one paragraph, with the file name and page number. |
 | Print | All pages or a range, with your marks. |
@@ -44,6 +47,10 @@ Marks are saved as standard PDF annotations, so other readers show them and you 
 
 Many PDFs list their chapters without links, or link only some of the lines. Blad finds those lines itself: click the title, the dots or the page number, and **Alt+Left** takes you back. The links are only on screen; your file stays as it is.
 
+### Link preview
+
+Rest the mouse on a link to another place in the same document, such as “see figure 3” or a line in the table of contents, or go to it with **Tab**. A small window shows that place, so you don’t lose yours. It doesn’t appear for what is on screen already, or while you draw. Something you covered on that page stays covered. Turn it off under **Settings > General**.
+
 ### Read aloud
 
 Click the speaker at the top right, press **Ctrl+Shift+U**, or select some text and right-click it. Blad reads on from what is on the screen, or only what you selected, and marks the sentence and the word it is at. In the small player you can pause, go a sentence or a paragraph back or forward, choose a voice and a speed from 0.5 to 3 times, read only some pages, and let it stop after a while. Drag the player where you like, or make it smaller.
@@ -55,6 +62,12 @@ It goes on when you minimise Blad or look at another tab. Page numbers and lines
 The natural voices read numbers, amounts and abbreviations as words: “€ 12,50” and “blz. 3 t/m 5” sound as they should.
 
 Every voice in the list runs on your computer, so nothing you read is sent anywhere. Voices of Windows that need the internet are not in it. A few of the voices of Windows don't say which word they are at; then only the sentence is marked.
+
+### Save as a sound file
+
+Choose **More > Save as a sound file**, the pages and a place. Daan or Alba reads them into an `.m4a` file, which phones and computers play; an hour takes about 45 MB. Each sentence gets the voice of its language, unless you choose one. Meanwhile you can go on working, and even close the document. If you let Blad read something aloud, the file waits. This needs the natural voices, and like them it works on this computer only.
+
+On a Windows without the encoder for such files it becomes a `.wav`, which is much larger.
 
 ### Go on where you left off
 
@@ -87,6 +100,17 @@ Scans are only searched once their text has been read (**More > Make scans searc
 ### Copy with source
 
 Select a sentence and click the third button under it, press **Ctrl+Shift+C**, or choose **More > Copy with source**. The clipboard gets `“the sentence” (Biology chapter 3.pdf, p. 12)`: lines are joined, words split at the end of a line are whole again, and the page number is the one printed on the page if the PDF has those. **Ctrl+C** still copies the text as it is.
+
+### Black out
+
+Choose **More > Black out private details**, drag a box over everything that must go, and press **Save a blacked-out copy**. Your own document doesn’t change.
+
+- Every page with a box becomes a picture with the boxes already in it, so nothing is left underneath: no text, no form fields, no notes, no older version. You can’t select the text of those pages any more. The other pages keep theirs.
+- Bookmarks, attachments, scripts, tags and details such as the title and the author stay out of the copy, because they can repeat what you blacked out.
+- Before it saves, Blad tells you which names and numbers under the boxes can still be read on other pages. It can’t look for words in pictures, such as scans without text.
+- If Blad can’t be sure that nothing stays behind in the other pages, it says so and offers to make every page a picture.
+
+Look through the copy before you send it. Only you know what is private, and the name of the file counts too.
 
 ### Note pages
 
@@ -172,10 +196,11 @@ Built on Electron, [PDF.js](https://mozilla.github.io/pdf.js/), [pdf-lib](https:
 - `src/renderer/themes.json` and `themes.css` hold the themes. A new one needs an entry in both. `node build/scenes.mjs nebula` paints a picture again.
 - `src/renderer/scenes.js` lets the graphics card draw the themes that really move, each described in its own `scene-*.js`. Without a usable graphics card they show a still picture. `node build/earth.mjs` rolls the picture of Earth out again into land and clouds, to wrap around the globe. `node build/photos.mjs mountains aurora bay noise`, and then `still-mountains still-aurora`, cuts the pictures of Mountains, Northern lights and Golden Gate into layers again. `node build/paintings.mjs blossom lake town canal bay` makes the pictures and movement maps from `build/paintings` again.
 - `src/renderer/viewer` is one document. `safety.js` makes the recovery copies, `ocr.js` reads scans. `selecting.js` lets the text selection follow the mouse and draws it. `marks.js` finds the words under every highlight, for the study summary in `study.js` and the test in `quiz.js`. `pages.js` changes pages, `appearance.js` draws text boxes with letters PDF.js can’t write, and `proof.js` checks that what was saved can be read back.
+- `src/renderer/viewer/black-out.js` makes the blacked-out copy and checks it afterwards. `redact-pdf.mjs` takes everything of a page out of the file: it keeps what is known to be harmless and drops the rest. `redact-text.mjs` looks for hidden words elsewhere. `viewer/link-preview.js` shows where a link leads.
 
 - `src/main/library.js` remembers the last session, closed tabs, pinned documents and where reading aloud stopped. `src/renderer/speech.js` is the player, `speech-text.mjs` turns a page into sentences, `speech-tables.mjs` finds the tables on it, `speech-math.mjs` the fractions and roots, and `viewer/reading.js` marks what is read. `src/renderer/palette.js` is the window behind Ctrl+K; its commands are the same ones as in the menus (`COMMANDS` in `viewer.js` and `windowCommands` in `shell.js`).
 
-- `src/main/voice-files.js` gets the natural voices from the release `voices-2` and checks them against `voices.json`. `speaker.js` starts a process for them (`voice-process.js`) and ends it after three minutes of rest. `voice-engine.js` makes the sound `voice-text.js` turns numbers into words and `voice-math.js` formulas. `src/renderer/natural.js` plays it.
+- `src/main/voice-files.js` gets the natural voices from the release `voices-2` and checks them against `voices.json`. `speaker.js` starts a process for them (`voice-process.js`) and ends it after three minutes of rest. `voice-engine.js` makes the sound `voice-text.js` turns numbers into words and `voice-math.js` formulas. `src/renderer/natural.js` plays it. `recording.js` has it make a sound file, which `m4a.mjs` puts together.
 
 The natural voices are made by [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) of Kyutai ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), which forbids harmful use. `build/voices.py` turns Kyutai's own files into the ones that Blad downloads. Daan comes from the [CML-TTS dataset](https://huggingface.co/datasets/ylacombe/cml-tts) and Alba is voiced by Alba MacKenna, both CC BY 4.0. They run on [ONNX Runtime](https://onnxruntime.ai) (MIT).
 

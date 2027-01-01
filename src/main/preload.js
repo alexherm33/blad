@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('blad', {
   pathOf: (file) => webUtils.getPathForFile(file),
   save: call('files:save'),
   saveAs: call('files:save-as'),
+  chooseSound: call('sound:choose'),
+  writeSound: call('sound:write'),
   showInFolder: call('files:show'),
   recents: call('recents:list'),
   forgetRecent: call('recents:forget'),

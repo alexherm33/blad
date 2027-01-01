@@ -327,6 +327,16 @@ button.page-stamp:hover, button.page-stamp:focus-visible { outline: 2px solid #1
 .quizzing .job { bottom: 128px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* ---------- where a link leads ---------- */
+
+.link-preview { position: fixed; z-index: 7; padding: 6px 6px 0; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--window-bg); box-shadow: 0 8px 24px var(--shade); pointer-events: none; }
+.link-preview[hidden] { display: none; }
+.link-preview-paper { position: relative; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+.link-preview-paper canvas { display: block; width: 100%; height: 100%; }
+.link-preview-box { position: absolute; border: 1px solid var(--cover-line); border-radius: 2px; background: repeating-linear-gradient(45deg, var(--cover) 0 7px, var(--cover-stripe) 7px 14px); }
+.link-preview-page { margin: 0; padding: 4px 4px 5px; color: var(--ink-soft); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+.dark-pages .link-preview-paper canvas { filter: invert(0.9) hue-rotate(180deg); }
+
 /* ---------- cover the answers ---------- */
 
 .box-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; user-select: none; }
@@ -365,6 +375,17 @@ button.page-stamp:hover, button.page-stamp:focus-visible { outline: 2px solid #1
 .covering .toast { top: 14px; bottom: auto; }
 .covering .job { bottom: 128px; }
 .covering-bar p { flex: 0 1 auto; }
+/* Black out: the boxes are as they will be, but while they are made you can see what is under them. */
+.box-layer.black-out { display: none; --cover: #000; --cover-stripe: #000; --cover-line: #000; }
+.blacking .box-layer { display: none; }
+.blacking .box-layer.black-out { display: block; }
+.blacking .black-out .box-face { opacity: 0.72; }
+.blacking .black-out .box-face:hover { filter: none; }
+.blacking .black-out .box.selected .box-face { outline-color: var(--accent, #2f7d5b); }
+.dark-pages .black-out .box-face { box-shadow: 0 0 0 1px #cfd8d3; }
+
+dialog .black-out-rest ul { margin: 0 0 12px; padding-left: 20px; overflow-wrap: anywhere; }
+
 /* The test draws its own. */
 .quizzing .box-layer { display: none; }
 
