@@ -9,6 +9,7 @@
 | town.webp | Old town | ChatGPT's image tool, December 2026 |
 | canal.webp | Evening canal | An AI image tool, December 2026 |
 | bay.webp | Golden Gate | An AI image tool, December 2026 |
+| neon.webp | Neon harbour | An AI image tool, January 2027 |
 
 The first versions of Cherry blossom, Summer lake and Old town were smaller and had a certificate (C2PA) that says so. These
 larger ones do not have it. All are 3840 × 2160 and stored without loss. `build/paintings.mjs` makes

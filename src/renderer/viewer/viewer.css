@@ -195,6 +195,16 @@ body[data-tool="draw"] .annotationEditorLayer .inkEditor:not(.selectedEditor, .r
   body[data-tool="draw"] .inkEditor.selectedEditor:not(.reachable) > .resizers { pointer-events: none; }
   body[data-tool="draw"] .inkEditor.selectedEditor:not(.reachable) :is(.resizer, .editToolbar) { pointer-events: auto; }
 }
+/* The bar at selected text and at a mark lies on a white page, but belongs to the windows of Blad. */
+@media not (forced-colors: active) {
+  :root body :is(.annotationEditorLayer, .textLayer) .editToolbar.editToolbar {
+    --editor-toolbar-bg-color: var(--bar);
+    --editor-toolbar-fg-color: var(--ink);
+    --editor-toolbar-border-color: var(--line-strong);
+    --editor-toolbar-hover-bg-color: var(--hover);
+    --editor-toolbar-focus-outline-color: var(--accent);
+  }
+}
 /* Alternative text needs an AI model in PDF.js; without one the button does nothing. */
 .editToolbar .altText { display: none !important; }
 /* PDF.js draws its own buttons as a mask over the whole button. This one has an icon instead. The selectors are

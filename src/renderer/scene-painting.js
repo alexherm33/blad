@@ -1,4 +1,4 @@
-// The themes Cherry blossom, Summer lake, Old town, Evening canal and Golden Gate: a painting of which only some parts move. Clouds
+// The themes Cherry blossom, Summer lake, Old town, Evening canal, Golden Gate and Neon harbour: a painting of which only some parts move. Clouds
 // drift, water ripples and falls, mist passes, branches sway, lanterns flicker and petals come down.
 // build/paintings.mjs makes the pictures and the maps that say what may move, and how much.
 

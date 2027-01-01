@@ -246,6 +246,28 @@
   --scene-small: url(/scenes/bay-small.webp);
 }
 
+/* Wet streets at night. The sign of the tea cup gives the accent, the lanterns the colour of the pencil. */
+[data-theme="neon"] {
+  color-scheme: dark;
+  --desk: #0d192b;
+  --strip: #0b1526;
+  --bar: #0e1a2d;
+  --panel: #0f1c30;
+  --raised: #20324e;
+  --hover: #2b4163;
+  --ink: #eef4fb;
+  --ink-soft: #c0cde0;
+  --line: #2d4366;
+  --line-strong: #7f97ba;
+  --accent: #5fe3ea;
+  --accent-wash: #17495c;
+  --on-accent: #04222a;
+  --pencil: #ff9a86;
+  --shade: rgb(3 7 15 / 0.66);
+  --scene: url(/scenes/neon.webp);
+  --scene-small: url(/scenes/neon-small.webp);
+}
+
 [data-theme="sea"] {
   color-scheme: dark;
   --desk: #062339;
@@ -289,7 +311,7 @@
 }
 
 /* Bars let the picture through, as far as the text on them stays easy to read. */
-:is([data-theme="nebula"], [data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"], [data-theme="town"], [data-theme="canal"], [data-theme="bay"], [data-theme="sea"], [data-theme="sunrise"]) {
+:is([data-theme="nebula"], [data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"], [data-theme="town"], [data-theme="canal"], [data-theme="bay"], [data-theme="neon"], [data-theme="sea"], [data-theme="sunrise"]) {
   --titlebar-bg: color-mix(in srgb, var(--strip) 62%, transparent);
   --tab-bg: color-mix(in srgb, var(--bar) 50%, transparent);
   --toolbar-bg: color-mix(in srgb, var(--bar) 80%, transparent);
@@ -310,4 +332,4 @@
 }
 
 /* These move by themselves (see scenes.js), so their picture stays in place. */
-:is([data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"], [data-theme="town"], [data-theme="canal"], [data-theme="bay"]) { --drift: none; }
+:is([data-theme="earth"], [data-theme="mountains"], [data-theme="aurora"], [data-theme="blossom"], [data-theme="lake"], [data-theme="town"], [data-theme="canal"], [data-theme="bay"], [data-theme="neon"]) { --drift: none; }

@@ -38,6 +38,27 @@ test('the note button marks the selected text and lets you write', async () => {
   assert.deepEqual(await marks(), ['Written with the mouse']);
 });
 
+test('the bar has the colours of the theme, also on a white page', async () => {
+  await pick(4);
+  const colours = () => frame.evaluate((bar) => {
+    const probe = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'background: var(--bar); color: var(--ink)' }));
+    const of = (element) => { const { backgroundColor, color } = getComputedStyle(element); return [backgroundColor, color]; };
+    const [there, wanted] = [[getComputedStyle(document.querySelector(bar)).backgroundColor, getComputedStyle(document.querySelector(`${bar} .commentButton`), '::before').backgroundColor], of(probe)];
+    probe.remove();
+    return { there, wanted };
+  }, BAR);
+  const before = await frame.evaluate(() => document.documentElement.dataset.theme);
+  const seen = new Set();
+  for (const theme of ['neon', 'paper', 'black']) {
+    await frame.evaluate((id) => (document.documentElement.dataset.theme = id), theme);
+    const { there, wanted } = await colours();
+    assert.deepEqual(there, wanted, theme);
+    seen.add(there[0]);
+  }
+  assert.equal(seen.size, 3);
+  await frame.evaluate((id) => (document.documentElement.dataset.theme = id), before);
+});
+
 test('the same with the keyboard', async () => {
   await pick(6);
   await frame.focus(`${BAR} .commentButton`);

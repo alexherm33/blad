@@ -1,8 +1,9 @@
-// Makes the themes Cherry blossom, Summer lake, Old town, Evening canal and Golden Gate ready to move:
+// Makes the themes Cherry blossom, Summer lake, Old town, Evening canal, Golden Gate and Neon harbour ready to move:
 // the painting itself, small enough to come with the app, and two maps that say how much every spot of it may move.
-//   node build/paintings.mjs blossom lake town canal bay
+//   node build/paintings.mjs blossom lake town canal bay neon
 // "…-flow" holds the sky (red), the water (green) and the waterfalls (blue), "…-air" what the wind
 // moves (red), where mist hangs (green) and where the shadow of leaves plays (blue). Shapes are read
+// (Neon harbour has a third, "neon-rain": where it rains, where the street is wet, and what goes its own way.) Shapes are read
 // from the painting by eye, in parts of its width and height. With `like`, only what has the colour of
 // the sky or of plants counts inside them, for ivy on a timber wall. Everything fades towards its edge,
 // so that rocks and roofs stay in place.
@@ -12,6 +13,13 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
 const OUT = new URL('../src/renderer/scenes/', import.meta.url);
 const [ACROSS, DOWN] = [1280, 720];
 const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
+
+/** The tram rails of Neon harbour. */
+const RAILS = () => [
+  [[0.57, 0.697], [0.5, 0.732], [0.468, 0.757], [0.438, 0.8], [0.428, 0.86], [0.428, 0.9], [0.438, 0.96], [0.445, 1.1], [0.478, 1.1], [0.473, 0.99], [0.453, 0.925], [0.449, 0.87], [0.457, 0.82], [0.477, 0.777], [0.5, 0.748], [0.57, 0.706]],
+  [[0.65, 0.697], [0.59, 0.732], [0.558, 0.78], [0.55, 0.82], [0.554, 0.86], [0.573, 0.92], [0.618, 1.0], [0.66, 1.1], [0.7, 1.1], [0.662, 1.0], [0.602, 0.91], [0.572, 0.86], [0.564, 0.81], [0.577, 0.77], [0.612, 0.732], [0.655, 0.705]],
+  [[0.77, 0.637], [0.7, 0.672], [0.643, 0.717], [0.623, 0.76], [0.621, 0.79], [0.638, 0.84], [0.678, 0.892], [0.738, 0.952], [0.8, 1.01], [0.82, 1.0], [0.752, 0.928], [0.692, 0.873], [0.652, 0.823], [0.64, 0.785], [0.642, 0.75], [0.667, 0.712], [0.72, 0.672], [0.77, 0.652]],
+];
 
 /** Points make an outline, four numbers an ellipse: its middle, half its width and half its height. */
 const PAINTINGS = {
@@ -171,13 +179,52 @@ const PAINTINGS = {
     mist: { soft: 0.03, in: [[0.5, 0.45, 0.06, 0.03], [0.6, 0.447, 0.045, 0.028]] },
     shade: { soft: 0.05, in: [[[-0.1, 0.94], [0.08, 0.91], [0.28, 0.875], [0.5, 0.885], [0.72, 0.94], [0.95, 1.1], [-0.1, 1.1]]] },
   },
+  neon: {
+    water: [
+      {
+        edge: 0.002,
+        soft: 0.012,
+        in: [[[-0.1, 0.567], [0.452, 0.567], [0.452, 0.598], [0.4, 0.608], [0.396, 0.598], [0.389, 0.61], [0.369, 0.62], [0.364, 0.605], [0.357, 0.62], [0.342, 0.63], [0.336, 0.612], [0.328, 0.632], [0.296, 0.65], [0.288, 0.622], [0.279, 0.65], [0.215, 0.675], [0.212, 0.64], [0.195, 0.64], [0.194, 0.69], [0.072, 0.728], [0.05, 0.69], [0.046, 0.65], [0.02, 0.62], [-0.1, 0.62]]],
+        // The boats.
+        out: [[[0.03, 0.55], [0.13, 0.55], [0.121, 0.586], [0.046, 0.586]], [[0.19, 0.55], [0.231, 0.55], [0.226, 0.575], [0.196, 0.575]]],
+      },
+      // Between the bars of the railing only what shines on the water.
+      { soft: 0.006, share: 0.5, like: 'glow', in: [[[0.1, 0.74], [0.194, 0.71], [0.194, 0.86], [0.13, 0.9]], [[0.215, 0.7], [0.28, 0.675], [0.28, 0.77], [0.215, 0.83]], [[0.296, 0.67], [0.33, 0.655], [0.33, 0.73], [0.296, 0.76]]] },
+      // The wet street moves less than the harbour, and its rails not at all.
+      { soft: 0.014, share: 0.32, in: [[[0.14, 1.1], [0.15, 0.965], [0.24, 0.868], [0.35, 0.755], [0.44, 0.685], [0.55, 0.655], [0.555, 0.705], [0.66, 0.705], [0.735, 0.665], [0.76, 0.665], [0.755, 0.77], [0.74, 0.88], [0.735, 1.1]]], out: RAILS() },
+    ],
+    wind: [
+      { soft: 0.012, like: 'leaves', in: [[[0.885, -0.1], [1.1, -0.1], [1.1, 0.36], [0.97, 0.36], [0.91, 0.27], [0.915, 0.21], [0.89, 0.06]]] },
+      { soft: 0.014, share: 0.8, in: [[[-0.1, 0.63], [0.02, 0.63], [0.045, 0.66], [0.05, 0.7], [0.075, 0.73], [0.08, 0.76], [0.115, 0.79], [0.13, 0.85], [0.12, 0.93], [0.125, 1.0], [0.105, 1.02], [0.09, 0.93], [0.045, 0.94], [-0.1, 0.94]]] },
+      { soft: 0.012, share: 0.5, in: [[[0.765, 0.59], [0.79, 0.57], [0.798, 0.66], [0.79, 0.715], [0.76, 0.715]], [[0.81, 0.58], [0.845, 0.57], [0.865, 0.55], [0.88, 0.57], [0.875, 0.6], [0.85, 0.605], [0.84, 0.635], [0.81, 0.635]]] },
+      { soft: 0.014, share: 0.45, in: [[[0.893, 0.585], [0.945, 0.63], [0.985, 0.61], [1.1, 0.65], [1.1, 0.72], [0.965, 0.72], [0.945, 0.72], [0.893, 0.68]]] },
+      // Steam from the kitchen.
+      { soft: 0.02, in: [[[0.83, 0.41], [0.855, 0.41], [0.86, 0.5], [0.84, 0.575], [0.81, 0.55], [0.82, 0.48]]] },
+    ],
+    mist: [
+      { soft: 0.07, in: [[[0.27, 0.02], [0.52, 0.02], [0.6, 0.1], [0.6, 0.3], [0.54, 0.52], [0.34, 0.52], [0.34, 0.3], [0.27, 0.16]]] },
+      { soft: 0.05, share: 0.8, in: [[0.1, 0.03, 0.12, 0.07], [0.19, 0.1, 0.05, 0.06], [0.67, 0.28, 0.04, 0.1]] },
+      { soft: 0.018, in: [[0.84, 0.48, 0.022, 0.075]] },
+    ],
+    rain: [
+      // Not under the roof of the tea house.
+      { soft: 0.02, in: [[[-0.1, -0.1], [0.53, -0.1], [0.535, 0.01], [0.56, 0.035], [0.615, 0.07], [0.69, 0.105], [0.695, 0.21], [0.725, 0.21], [0.735, 0.1], [0.795, 0.055], [0.815, 0.11], [0.85, 0.16], [0.81, 0.27], [0.785, 0.31], [0.775, 0.55], [0.76, 0.72], [0.735, 0.9], [0.735, 1.1], [-0.1, 1.1]]] },
+      { soft: 0.02, in: [[[0.14, 1.1], [0.15, 0.965], [0.24, 0.868], [0.35, 0.755], [0.44, 0.685], [0.55, 0.655], [0.555, 0.705], [0.66, 0.705], [0.735, 0.665], [0.76, 0.665], [0.755, 0.77], [0.74, 0.88], [0.735, 1.1]]] },
+      // The boats rock, and what flies goes behind the towers and the hill.
+      [
+        { soft: 0.006, in: [[[0.036, 0.545], [0.05, 0.525], [0.05, 0.465], [0.063, 0.45], [0.073, 0.475], [0.077, 0.44], [0.087, 0.415], [0.107, 0.445], [0.116, 0.53], [0.118, 0.55], [0.13, 0.55], [0.124, 0.59], [0.045, 0.59]], [[0.191, 0.55], [0.196, 0.53], [0.203, 0.54], [0.21, 0.512], [0.223, 0.53], [0.223, 0.552], [0.231, 0.553], [0.227, 0.578], [0.195, 0.578]]] },
+        { soft: 0.003, in: [[[0.257, 0.02], [0.66, 0.02], [0.66, 0.25], [0.35, 0.257], [0.33, 0.245], [0.315, 0.228], [0.3, 0.208], [0.29, 0.196], [0.285, 0.186], [0.275, 0.174], [0.257, 0.165]], [[0.371, 0.4], [0.549, 0.4], [0.549, 0.465], [0.371, 0.465]]] },
+      ],
+    ],
+  },
 };
 
-/** What counts with `like`. The sky is blue or as white as a cloud, at dusk also pink, plants are green or have bright red flowers. */
+/** What counts with `like`. The sky is blue or as white as a cloud, at dusk also pink, plants are green or have bright red flowers, and light on dark water has a strong colour. */
 const COLOURS = {
   sky: (r, g, b) => b > 125 && b > r - 4 && b > g - 6 && r + g + b > 375,
   dusk: (r, g, b) => b > 125 && b > r - 110 && r + g + b > 420,
   garden: (r, g, b) => (g > 45 && g > b * 1.3 && g > r * 0.9) || (r > 170 && r > g + 35 && b > g - 10) || (r > 130 && r > g * 2 && r > b * 1.6),
+  glow: (r, g, b) => Math.max(r, g, b) > 85 && Math.max(r, g, b) - Math.min(r, g, b) > 50,
   leaves: (r, g, b) => r + g + b < 330 && g > r * 0.93 && g > b * 1.12,
   plants: (r, g, b) => (g > 45 && g > b * 1.3 && g > r * 0.93) || (r > 130 && r > g * 2 && r > b * 1.6),
 };
@@ -252,7 +299,7 @@ async function write(name, canvas, quality) {
 }
 
 for (const name of process.argv.slice(2)) {
-  const { sky, water, falls, wind, mist, shade } = PAINTINGS[name];
+  const { sky, water, falls, wind, mist, shade, rain } = PAINTINGS[name];
   const image = await loadImage(await fs.readFile(new URL(`paintings/${name}.webp`, import.meta.url)));
   const large = createCanvas(image.width, image.height);
   large.getContext('2d').drawImage(image, 0, 0);
@@ -261,7 +308,7 @@ for (const name of process.argv.slice(2)) {
   small.getContext('2d').imageSmoothingQuality = 'high';
   small.getContext('2d').drawImage(image, 0, 0, 480, 270);
   await write(`${name}-small`, small, 84);
-  for (const [map, parts] of [['flow', [sky, water, falls]], ['air', [wind, mist, shade]]]) {
+  for (const [map, parts] of [['flow', [sky, water, falls]], ['air', [wind, mist, shade]], ...(rain ? [['rain', rain]] : [])]) {
     // A part can be made of several, of which the strongest counts. One that isn't there never moves.
     const layers = parts.map((part) => [part ?? []].flat().map((one) => strength(one, image)).reduce((all, one) => all.map((value, i) => Math.max(value, one[i])), new Float32Array(ACROSS * DOWN)));
     const canvas = createCanvas(ACROSS, DOWN), ink = canvas.getContext('2d');
