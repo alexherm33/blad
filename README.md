@@ -59,7 +59,7 @@ It goes on when you minimise Blad or look at another tab. Page numbers and lines
 
 **Natural voices.** The voices of Windows sound like a robot, and there may be none for your language. Blad has two that sound much more human: Daan for Dutch and Alba for English. It offers them the first time it reads such a text to you: click **Get natural voices**, or go to **Settings > Reading aloud**. It is a download of 357 MB, once. Meanwhile Blad reads on with a voice of Windows, and changes over when they are there. They work without the internet. While reading they use about 500 MB of memory. Other languages are read by the voices of Windows.
 
-The natural voices read numbers, amounts and abbreviations as words: “€ 12,50” and “blz. 3 t/m 5” sound as they should.
+The natural voices read numbers, amounts and abbreviations as words: “€ 12,50” and “blz. 3 t/m 5” sound as they should. They pause at a comma, a little longer after a sentence, and longest after a heading or a paragraph. At the end of a question the voice goes up.
 
 Every voice in the list runs on your computer, so nothing you read is sent anywhere. Voices of Windows that need the internet are not in it. A few of the voices of Windows don't say which word they are at; then only the sentence is marked.
 

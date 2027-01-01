@@ -118,9 +118,9 @@ test('each text is read in its own language, and the file has all of it', async 
   const { seconds, shape } = await listen(out);
   const letters = all.reduce((sum, { text }) => sum + text.length, 0) * PER_LETTER;
   // Two new paragraphs, two new pages and the end.
-  const wanted = letters + 2 * 0.35 + 2 * 0.7 + 0.5;
+  const wanted = letters + 2 * 0.55 + 2 * 0.4 + 0.5;
   assert.ok(Math.abs(seconds - wanted) < 0.15, `${seconds} is not ${wanted}`);
-  assert.match(shape, /^-?n+-{2,4}n+-{5,8}[en]?e+[en]?-{2,4}[en]?e+[en]?-{5,8}n+-+$/);
+  assert.match(shape, /^-?n+-{4,6}n+-{2,5}[en]?e+[en]?-{4,6}[en]?e+[en]?-{2,5}n+-+$/);
   const file = await fs.readFile(out);
   assert.equal(file.toString('latin1', 4, 12), 'ftypM4A ');
   assert.ok(file.length < seconds * 16_000, `${file.length} bytes`);

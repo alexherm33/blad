@@ -71,7 +71,11 @@ export function prepare({ text, voice }) {
   return sound;
 }
 
-const wave = ({ samples, rate }) => new Blob([waveHead(samples.byteLength, rate), samples], { type: 'audio/wav' });
+/** With `wait` seconds of silence before it. In the sound itself, as a timer may be late when Blad is minimised. */
+function wave({ samples, rate }, wait) {
+  const still = new Int16Array(Math.round(wait * rate));
+  return new Blob([waveHead(still.byteLength + samples.byteLength, rate), still, samples], { type: 'audio/wav' });
+}
 
 /* ---------- playing it ---------- */
 
@@ -107,16 +111,29 @@ async function play(one) {
   }
   if (line[0] !== one || !sound) return;
   const { words } = sound;
-  const player = new Audio(URL.createObjectURL(wave(sound)));
+  const wait = one.wait ?? 0;
+  const player = new Audio(URL.createObjectURL(wave(sound, wait)));
   audio = player;
   player.volume = one.volume;
   player.playbackRate = player.defaultPlaybackRate = one.rate; // The pitch stays as it is.
   let at = words.findLastIndex(([place]) => place <= one.from);
-  if (at > 0) player.currentTime = words[at][1];
+  if (at > 0) player.currentTime = wait + words[at][1];
   else at = 0;
   let shown = -1;
+  let begun = false;
+  const start = () => {
+    begun = true;
+    one.onstart?.({});
+  };
   const tick = () => {
-    while (words[at + 1] && words[at + 1][1] <= player.currentTime) at++;
+    const time = player.currentTime - wait;
+    // Until the silence is over, the sentence before this one stays marked.
+    if (!begun) {
+      if (time < 0) return;
+      start();
+      if (audio !== player) return;
+    }
+    while (words[at + 1] && words[at + 1][1] <= time) at++;
     if (at === shown || !words[at]) return;
     const [place, , length] = words[at];
     // The document may not be at this sentence yet. Then a moment later.
@@ -124,12 +141,12 @@ async function play(one) {
   };
   player.onplaying = () => {
     player.onplaying = null;
-    one.onstart?.({});
-    if (audio !== player) return;
     tick();
-    ticking = setInterval(tick, 50);
+    if (audio === player) ticking = setInterval(tick, 50);
   };
   player.onended = () => {
+    if (!begun) start();
+    if (audio !== player) return;
     silence();
     line.shift();
     one.onend?.({});
@@ -139,7 +156,7 @@ async function play(one) {
   player.play().catch((error) => error.name !== 'AbortError' && audio === player && wrong());
 }
 
-/** `one` is { text, from, voice, rate, volume } with the events of an utterance. */
+/** `one` is { text, from, voice, rate, volume, wait } with the events of an utterance. */
 export function speak(one) {
   one.sound = prepare(one);
   one.sound.catch(() => {}); // Told when it is its turn.

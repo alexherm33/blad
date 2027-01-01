@@ -4,9 +4,10 @@ import { ask, el } from './dom.js';
 import { icon } from './icons.js';
 import { Menu } from './menu.js';
 import { giveUp, naturalState, onNatural, prepare, speaks } from './natural.js';
+import { pauseBetween } from './speech-pauses.mjs';
 import { anyVoice, languageName, languageOfVoice, localVoices, silenceAll, synth, utter, utteranceOf, voiceFor, voiceName, voicesReady } from './voices.js';
 
-export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+export const SPEEDS = [0.5, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const SLEEP = [5, 10, 15, 30, 45, 60];
 /** A voice that hasn't said anything after this long isn't going to. */
 const SILENCE = 10_000;
@@ -330,12 +331,13 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     say(at, now.sentence, offset, mine);
   }
 
-  function say(at, sentence, offset, mine) {
+  /** `before` is the sentence that it follows, when it is read on by itself. */
+  function say(at, sentence, offset, mine, before = null) {
     const language = sentence.language ?? now.language;
     const voice = voiceOf(sentence);
     if (!voice) return noVoice();
     const { speechRate: rate, speechVolume: volume } = settings();
-    const utterance = utteranceOf(voice, { text: sentence.text, from: offset, rate, volume });
+    const utterance = utteranceOf(voice, { text: sentence.text, from: offset, rate, volume, wait: pauseBetween(before, { ...sentence, page: at.page }) });
     spoken.add(utterance);
     const current = () => mine === token && now;
     /** Set when it is known that nothing comes after this. */
@@ -363,7 +365,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
         now.until = { at: next };
         if (ended) rest(next, 0);
       } else {
-        say(next, (await sentencesOf(next.page))[next.sentence], 0, mine);
+        say(next, (await sentencesOf(next.page))[next.sentence], 0, mine, { ...sentence, page: at.page });
         if (!voice.natural) return;
         // And the one after it too: a short sentence is over before the next is ready.
         const later = await beside(next, 1);

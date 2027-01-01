@@ -5,6 +5,7 @@
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { asked } = require('./voice-question.js');
 const { plainWords } = require('./voice-text.js');
 
 /** The speaker of each language. The files of a language start with its two letters. */
@@ -27,6 +28,8 @@ const BATCH = 12;
 const MOST_PIECES = 50;
 /** Silence after a part, in seconds. */
 const BREATH = 0.3;
+/** The least silence at a comma and the like, in seconds. Sometimes the voices hurry past one. */
+const REST = { ',': 0.25, ';': 0.4, ':': 0.4 };
 /** Softer than this part of how loud the voice is, is silence. */
 const SOFT = 0.12;
 
@@ -196,6 +199,36 @@ function timing(words, samples) {
   return { begins, end: last };
 }
 
+/**
+ * Makes the silences at commas, colons and semicolons long enough. Only where the voice is silent already, so that no word is
+ * cut. `begins` and `end` come from timing(), and the new ones come back with the sound.
+ */
+function rested(words, samples, { begins, end }) {
+  const quiet = silences(samples);
+  const more = [];
+  words.forEach((word, index) => {
+    const least = REST[word.at(-1)];
+    const there = least && index < words.length - 1 && quiet.find(([, b]) => b === begins[index + 1]);
+    const extra = there ? Math.round(least * RATE) - (there[1] - there[0]) : 0;
+    if (extra > 0) more.push({ at: Math.round((there[0] + there[1]) / 2), extra });
+  });
+  if (!more.length) return { samples, begins, end };
+  const result = new Float32Array(samples.length + more.reduce((sum, { extra }) => sum + extra, 0));
+  let from = 0;
+  let to = 0;
+  for (const { at, extra } of [...more, { at: samples.length, extra: 0 }]) {
+    result.set(samples.subarray(from, at), to);
+    // Softly out and in again, as there may be a little noise.
+    if (from) for (let i = 0; i < FADE; i++) result[to + i] *= i / FADE;
+    to += at - from;
+    if (extra) for (let i = 1; i <= FADE; i++) result[to - i] *= (i - 1) / FADE;
+    to += extra;
+    from = at;
+  }
+  const later = (place) => place + more.reduce((sum, { at, extra }) => (at <= place ? sum + extra : sum), 0);
+  return { samples: result, begins: begins.map(later), end: later(end) };
+}
+
 /* ---------- sound ---------- */
 
 class Voice {
@@ -253,8 +286,8 @@ class Voice {
     return this.#pieces.ids(readable(text).signs).length;
   }
 
-  /** The sound of one part and where in it each word begins, or null when `stopped` says that it isn't wanted any more. */
-  async say(text, stopped) {
+  /** The sound of one part and where in it each word begins, or null when `stopped` says that it isn't wanted any more. With `rises` a question goes up at the end. */
+  async say(text, stopped, rises = false) {
     const { signs, from } = readable(text);
     const whole = signs[0].toUpperCase() + signs.slice(1) + (/[.!?…]$/.test(signs) ? '' : '.');
     const ids = this.#pieces.ids(whole);
@@ -288,18 +321,20 @@ class Voice {
       if (frames.length === BATCH) await decode();
     }
     await decode();
-    const samples = new Float32Array(sounds.reduce((all, one) => all + one.length, 0));
+    const sound = new Float32Array(sounds.reduce((all, one) => all + one.length, 0));
     let at = 0;
     for (const one of sounds) {
-      samples.set(one, at);
+      sound.set(one, at);
       at += one.length;
     }
-    for (let i = 0; i < FADE && i < samples.length; i++) samples[i] *= i / FADE;
+    for (let i = 0; i < FADE && i < sound.length; i++) sound[i] *= i / FADE;
     const words = [...signs.matchAll(/\S+/g)];
-    const { begins, end: done } = timing(words.map(([word]) => word), samples);
+    const plain = words.map(([word]) => word);
+    const { samples, begins, end: done } = rested(plain, sound, timing(plain, sound));
     // Only what is said, with a little around it.
     const first = Math.max(0, Math.round(begins[0] - 0.06 * RATE));
-    return { samples: samples.subarray(first, Math.min(samples.length, Math.round(done + 0.1 * RATE))), words: words.map((word, index) => ({ at: from[word.index], begin: begins[index] - first })) };
+    const risen = rises ? asked(samples, signs, { begin: begins[0], end: done }, RATE) : samples;
+    return { samples: risen.subarray(first, Math.min(samples.length, Math.round(done + 0.1 * RATE))), words: words.map((word, index) => ({ at: from[word.index], begin: begins[index] - first })) };
   }
 }
 
@@ -350,7 +385,7 @@ class Engine {
     const words = [];
     let length = 0;
     for (const [start, piece] of parts(spoken, (one) => voice.count(one))) {
-      const part = await voice.say(piece, stopped);
+      const part = await voice.say(piece, stopped, language === 'nl'); // Alba does it by herself.
       if (!part) return null;
       for (const { at, begin } of part.words) {
         const from = place(start + at);
@@ -365,4 +400,4 @@ class Engine {
   }
 }
 
-module.exports = { Engine, Pieces, SPEAKERS, readable, parts, timing };
+module.exports = { Engine, Pieces, SPEAKERS, readable, parts, rested, timing };

@@ -10,10 +10,10 @@ afterEach(async () => {
 });
 after(() => t?.stop());
 
-/** Every word takes a fifth of a second. `status` is what there is at the start. */
-async function begin(status, { windows = true, broken = false, settings } = {}) {
+/** Every word takes `word` seconds. `status` is what there is at the start. */
+async function begin(status, { windows = true, broken = false, settings, word = 0.2 } = {}) {
   t = await launch(['report.pdf'], { settings });
-  await t.app.evaluate(({ ipcMain, BrowserWindow }, [first, fails]) => {
+  await t.app.evaluate(({ ipcMain, BrowserWindow }, [first, fails, each]) => {
     const size = 357_000_000;
     const test = (globalThis.voiceTest = { asked: [], calls: [], state: { status: first, progress: 0, message: '', size } });
     test.set = (changes) => {
@@ -31,11 +31,11 @@ async function begin(status, { windows = true, broken = false, settings } = {}) 
     replace('voices:say', (text) => {
       test.asked.push(text);
       if (fails) throw new Error('No');
-      const words = [...text.text.matchAll(/\S+/g)].map((word, index) => [word.index, index * 0.2]);
-      return { samples: new Int16Array(words.length * 0.2 * 8000), rate: 8000, words };
+      const words = [...text.text.matchAll(/\S+/g)].map(({ index: place }, index) => [place, index * each]);
+      return { samples: new Int16Array(Math.round(words.length * each * 8000)), rate: 8000, words };
     });
     test.set(test.state);
-  }, [status, broken]);
+  }, [status, broken, word]);
   await t.page.evaluate((some) => {
     const said = (window.windowsSaid = []);
     Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: Object.assign(new EventTarget(), { getVoices: () => (some ? [{ name: 'Frank', lang: 'nl-NL', localService: true, default: true }] : []), cancel() {}, speak: (one) => (said.push(one.text), setTimeout(() => one.onstart?.({}))) }) });
@@ -193,5 +193,34 @@ test('the settings say how it is going, let someone hear a voice, and take them 
   await line.locator('button:has-text("Remove")').click();
   await line.locator('button:has-text("Download")').waitFor();
   assert.deepEqual((await calls()).filter((one) => one !== 'hush'), ['download', 'download', 'remove']);
+  assert.deepEqual(t.problems, []);
+});
+
+test('there is a pause before the next sentence, and until it is over the one before stays marked', async () => {
+  const frame = await begin('ready', { word: 0.02 });
+  await frame.evaluate(() => (window.markedNow = () => [...document.querySelectorAll('.speaking')].map((one) => one.outerHTML).join('')));
+  await t.page.evaluate(() => {
+    window.lengths = [];
+    window.marks = [];
+    const make = URL.createObjectURL;
+    URL.createObjectURL = (blob) => (blob.type === 'audio/wav' && window.lengths.push((blob.size - 44) / 2 / 8000), make.call(URL, blob));
+    const { play } = HTMLMediaElement.prototype;
+    HTMLMediaElement.prototype.play = function () {
+      const marked = () => document.querySelector('iframe').contentWindow.markedNow();
+      const atFirst = marked();
+      setTimeout(() => window.marks.push([atFirst, marked()]), 70);
+      return play.call(this);
+    };
+  });
+  await read();
+  await t.page.waitForFunction(() => window.marks.length >= 3, null, { timeout: 20_000 });
+  const texts = [...new Set((await asked()).map(({ text }) => text))];
+  const lengths = await t.page.evaluate(() => window.lengths);
+  const pauses = lengths.slice(0, 3).map((length, index) => Math.round((length - texts[index].match(/\S+/g).length * 0.02) * 100) / 100);
+  assert.equal(pauses[0], 0, 'the first begins at once');
+  for (const pause of pauses.slice(1)) assert.ok([0.1, 0.15, 0.4, 0.55].includes(pause), `${pauses}`);
+  const [, [then, later]] = await t.page.evaluate(() => window.marks);
+  assert.ok(then, 'something is marked');
+  assert.equal(later, then);
   assert.deepEqual(t.problems, []);
 });

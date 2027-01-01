@@ -9,8 +9,8 @@ const windowsVoices = () => (synth()?.getVoices() ?? []).filter((voice) => voice
 export const localVoices = () => [...naturalVoices(), ...windowsVoices()];
 
 /** Something to be said by a voice, with the events of an utterance. `from` is where in the text to begin. */
-export function utteranceOf(voice, { text, from = 0, rate, volume }) {
-  if (voice.natural) return { text, from, voice, rate, volume };
+export function utteranceOf(voice, { text, from = 0, rate, volume, wait = 0 }) {
+  if (voice.natural) return { text, from, voice, rate, volume, wait };
   return Object.assign(new window.SpeechSynthesisUtterance(text.slice(from).replace(/[⁻⁰¹⁴⁵⁶⁷⁸⁹₀-₉^]/gu, (sign) => (sign === '⁻' ? '-' : sign === '^' ? ' ' : sign.normalize('NFKC')))), { voice, lang: voice.lang, rate, volume });
 }
 export const utter = (utterance) => (utterance.voice?.natural ? speak(utterance) : synth().speak(utterance));

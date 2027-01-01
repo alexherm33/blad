@@ -4,13 +4,11 @@ import { ask, el } from './dom.js';
 import { m4a } from './m4a.mjs';
 import { naturalState, naturalVoices, speaks } from './natural.js';
 import { parsePages, plural } from './page-math.mjs';
+import { pauseBetween } from './speech-pauses.mjs';
 import { waveHead } from './wave.mjs';
 
 const RATE = 48_000; // The encoder of Windows wants this much, though the voices have half.
 const SOUND = { codec: 'mp4a.40.2', sampleRate: RATE, numberOfChannels: 1, bitrate: 96_000 };
-/** Between paragraphs and pages a little longer than between sentences. */
-const PARAGRAPH = 0.35;
-const PAGE = 0.7;
 const TRIES = 3;
 /** This many in a row, and it isn't about the sentence. */
 const HOPELESS = 4;
@@ -136,7 +134,7 @@ export function soundRecorder({ blad, root, speech, showVoices }) {
     const sentences = [];
     for (const page of pages) {
       signal.throwIfAborted();
-      for (const sentence of await reading.page(page)) sentences.push({ page, text: sentence.text, paragraph: sentence.paragraph, language: sentence.language });
+      for (const sentence of await reading.page(page)) sentences.push({ page, text: sentence.text, paragraph: sentence.paragraph, row: sentence.row, language: sentence.language });
     }
     // Text in a language that no natural voice has is read by the one that reads the most of the rest.
     const count = new Map();
@@ -158,7 +156,7 @@ export function soundRecorder({ blad, root, speech, showVoices }) {
         const sound = await say(sentence, signal);
         if (sound) {
           row = 0;
-          if (before) await sink.silence(before.page !== sentence.page ? PAGE : before.paragraph !== sentence.paragraph ? PARAGRAPH : 0);
+          await sink.silence(pauseBetween(before, sentence));
           await sink.add(sound);
           before = sentence;
         } else if ((missed++, ++row >= HOPELESS)) throw new Error('Too many sentences failed');
