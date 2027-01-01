@@ -230,10 +230,14 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
 
   /* ---------- going through the text ---------- */
 
-  const sentencesOf = (page) => (now.list ? Promise.resolve(now.list) : now.reading.page(page));
+  // Getting a page may take a moment, and the player may be closed by then.
+  const sentencesOf = (page) => (now ? (now.list ? Promise.resolve(now.list) : now.reading.page(page)) : Promise.resolve([]));
+  /** Where it is, or where it was going when it still had to get that page: { at, offset }. */
+  const target = () => now.going ?? now;
 
   /** The place one sentence on, or back. Pages without text are passed over. */
   async function beside(at, step) {
+    if (!now) return null;
     const { list, pages, reading } = now;
     if (list) return list[at.sentence + step] ? { page: list[at.sentence + step].page, sentence: at.sentence + step } : null;
     const all = await reading.page(at.page);
@@ -291,11 +295,13 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     draw();
   }
 
-  /** Be at a sentence, and show it on the page. */
+  /** Be at a sentence, and show it on the page. Unless something else was chosen while it got the page. */
   async function stand(at, offset, word) {
+    const [mine, one] = [token, now];
     const all = await sentencesOf(at.page);
+    if (mine !== token || !now || now !== one) return;
     const fresh = now.at?.page !== at.page || now.at?.sentence !== at.sentence || !now.sentence;
-    Object.assign(now, { at, offset, sentence: all[at.sentence], count: all.length });
+    Object.assign(now, { at, offset, going: null, sentence: all[at.sentence], count: all.length });
     if (now.sentence) {
       now.language = now.sentence.language ?? now.language;
       now.guess = !now.sentence.language || Boolean(now.sentence.guess);
@@ -316,6 +322,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     hush();
     const mine = token;
     state = 'waiting';
+    now.going = { at, offset };
     draw();
     const all = await sentencesOf(at.page);
     if (mine !== token) return;
@@ -365,7 +372,9 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
         now.until = { at: next };
         if (ended) rest(next, 0);
       } else {
-        say(next, (await sentencesOf(next.page))[next.sentence], 0, mine, { ...sentence, page: at.page });
+        const following = (await sentencesOf(next.page))[next.sentence];
+        if (!current()) return;
+        say(next, following, 0, mine, { ...sentence, page: at.page });
         if (!voice.natural) return;
         // And the one after it too: a short sentence is over before the next is ready.
         const later = await beside(next, 1);
@@ -448,13 +457,14 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     hush();
     state = 'paused';
     draw();
+    if (now.going) stand(now.going.at, now.going.offset).then(draw);
   }
 
   async function resume() {
     if (!now) return;
     tell();
     if (!(await voicesReady()).length) return noVoice();
-    if (now?.at) read(now.at, state === 'paused' ? now.offset : 0);
+    if (now?.at) read(target().at, state === 'paused' ? target().offset : 0);
   }
 
   const toggle = () => (state === 'playing' || state === 'waiting' ? pause() : resume());
@@ -465,7 +475,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
     hush();
     state = 'stopped';
     sleep = null;
-    Object.assign(now, { offset: 0, sentence: null, until: null });
+    Object.assign(now, { offset: 0, sentence: null, until: null, going: null });
     now.reading.clear();
     draw();
   }
@@ -514,6 +524,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
       at = { page: pages[0], sentence: 0 };
     } else if (from === 'selection') {
       list = await reading.selection();
+      if (mine !== token) return;
       if (!list.length) return now && ((state = 'paused'), draw());
       at = { page: list[0].page, sentence: 0 };
     } else if (from === 'start') at = { page: 1, sentence: 0 };
@@ -544,6 +555,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
       if (answer === 'ocr') return searchable(tab);
       if (!answer) return shut();
     }
+    if (mine !== token) return;
     await read(at);
     if (mine + 1 !== token) return;
     if (last && from === 'here' && !hinted.has(tab) && Math.abs(last.page - at.page) + Math.abs(last.sentence - at.sentence) > 0 && !news.textContent) {
@@ -576,7 +588,7 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
   });
 
   /** The same sentence, from the word it was at, with another voice or speed. */
-  const again = () => (state === 'playing' || state === 'waiting') && read(now.at, now.offset);
+  const again = () => (state === 'playing' || state === 'waiting') && read(target().at, target().offset);
   const revoice = () => now.sentence && voiceNow()?.name !== now.speaker && again();
   voices.addEventListener('change', () => {
     const voice = localVoices().find(({ name }) => name === voices.value);
@@ -650,8 +662,9 @@ export function speechPlayer({ blad, root, settings, change, goTo, giveKeys, isS
         const { page } = now.at;
         const playing = state === 'playing';
         now.reading.reset();
+        const mine = token;
         const at = spotNow && (await now.reading.sentenceAt(page, spotNow));
-        if (at && now) playing ? read(at) : begin(at);
+        if (at && now && mine === token) playing ? read(at) : begin(at);
       }
       // Another voice is heard at once, and not when what was ready has been said.
       if ('speechVoices' in changes) revoice();

@@ -481,7 +481,10 @@ function watchChanges(storage) {
   const setValue = storage.setValue.bind(storage);
   storage.setValue = (key, value) => {
     // Taking up a tool makes the marks that are in the file editable. That changes nothing yet.
-    adopting = Boolean(value?.annotationElementId) && !storage.has(key);
+    // And a page that is drawn for the first time writes down how its tick boxes are. Someone who ticks one does so
+    // in an event of that box. Drawing goes on by itself, or after a message of the worker.
+    const drawn = typeof value?.value === 'boolean' && Object.keys(value).length === 1 && !(window.event?.target instanceof Element);
+    adopting = (Boolean(value?.annotationElementId) || drawn) && !storage.has(key);
     setValue(key, value);
     adopting = false;
   };

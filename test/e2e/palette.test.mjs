@@ -200,3 +200,28 @@ test('each thing that Blad remembers can be cleared alone', async () => {
   assert.ok(before.equals(await fs.readFile(t.doc('report.pdf'))));
   assert.deepEqual(t.problems, []);
 });
+
+test('a document that is ready with something doesn’t take the keys from an open window', async () => {
+  t = await launch(['report.pdf']);
+  const view = await t.frame();
+  for (const [keys, title] of [['Control+k', 'dialog.palette[open]'], ['Control+,', 'dialog[open]']]) {
+    await t.page.keyboard.press(keys);
+    await t.page.waitForSelector(title);
+    const inside = () => t.page.evaluate(() => Boolean(document.activeElement.closest('dialog[open]')));
+    assert.equal(await inside(), true, keys);
+    const had = await t.page.evaluate(() => document.activeElement.outerHTML.slice(0, 80));
+    await view.evaluate(() => document.querySelector('#container').focus()); // As after turning pages.
+    await t.page.waitForTimeout(60);
+    assert.equal(await inside(), true, `${keys} keeps the keys`);
+    assert.equal(await t.page.evaluate(() => document.activeElement.outerHTML.slice(0, 80)), had);
+    if (keys === 'Control+k') {
+      await t.page.keyboard.type('dark');
+      assert.equal(await t.page.inputValue('.palette-input'), 'dark');
+    }
+    await t.page.keyboard.press('Escape');
+    await t.page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  }
+  // Without a window the document has them, as always.
+  await view.evaluate(() => document.querySelector('#container').focus());
+  assert.equal(await t.page.evaluate(() => document.activeElement.tagName), 'IFRAME');
+});

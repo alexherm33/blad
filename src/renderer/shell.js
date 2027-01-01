@@ -743,6 +743,24 @@ function backToDocument() {
   else giveKeys();
 }
 
+/**
+ * A document may take the keys when it is ready with something, such as opening or turning pages. An open window gets them
+ * back at once, or Escape and what is typed would go to the document behind it.
+ */
+let inWindow = null;
+document.addEventListener('focusin', ({ target }) => (inWindow = target.closest('dialog[open]') ? target : null));
+window.addEventListener('blur', () => {
+  const was = inWindow;
+  // Not in the middle of the change, or the keys would still go to the document.
+  setTimeout(() => {
+    if (document.activeElement?.tagName !== 'IFRAME') return; // Another program.
+    const open = [...document.querySelectorAll('dialog[open]:modal')].at(-1);
+    if (!open) return;
+    window.focus();
+    (open.contains(was) ? was : open.querySelector('input, button, select, [tabindex]'))?.focus({ preventScroll: true });
+  });
+});
+
 /* ---------- all commands ---------- */
 
 const quicker = (step) => {

@@ -65,3 +65,43 @@ test('answers survive a change of pages', async () => {
 });
 
 test('nothing was logged as an error', () => assert.deepEqual(t.problems, []));
+
+test('only looking through a form with tick boxes changes nothing, and ticking one does', async () => {
+  const { PDFDocument } = await import('@cantoo/pdf-lib');
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < 7; i++) {
+    const page = doc.addPage([595, 842]);
+    const box = doc.getForm().createCheckBox(`box${i}`);
+    box.addToPage(page, { x: 60, y: 600, width: 20, height: 20 });
+    if (i % 2) box.check();
+    const choice = doc.getForm().createRadioGroup(`choice${i}`);
+    choice.addOptionToPage('a', page, { x: 60, y: 500, width: 20, height: 20 });
+    choice.addOptionToPage('b', page, { x: 100, y: 500, width: 20, height: 20 });
+    choice.select('b');
+  }
+  await fs.writeFile(t.doc('boxes.pdf'), await doc.save());
+  await t.answer('open', [t.doc('boxes.pdf')]);
+  await t.page.keyboard.press('Control+o');
+  await t.page.waitForSelector('.tab.active:has-text("boxes.pdf")');
+  const view = await t.frame();
+  const dirty = () => view.evaluate(() => viewer.dirty);
+  await t.page.keyboard.press('ArrowDown');
+  for (let page = 1; page <= 7; page++) {
+    await view.evaluate((number) => (viewer.pdfViewer.currentPageNumber = number), page);
+    await view.waitForSelector(field(`box${page - 1}`));
+    assert.equal(await dirty(), false, `page ${page}`);
+  }
+  await view.evaluate(() => (viewer.pdfViewer.currentPageNumber = 3));
+  await view.click(field('box2'));
+  await until(view, 'a change', () => viewer.dirty);
+  await save(t, view);
+  const ticked = async (name) => (await PDFDocument.load(await fs.readFile(t.doc('boxes.pdf')))).getForm().getCheckBox(name).isChecked();
+  assert.deepEqual([await ticked('box2'), await ticked('box4'), await ticked('box5')], [true, false, true]);
+  // By keyboard too, on a page that was just drawn.
+  await view.evaluate(() => (viewer.pdfViewer.currentPageNumber = 6));
+  await view.focus(`${field('box5')}`);
+  await t.page.keyboard.press('Space');
+  await until(view, 'a change by keyboard', () => viewer.dirty);
+  await save(t, view);
+  assert.equal(await ticked('box5'), false);
+});

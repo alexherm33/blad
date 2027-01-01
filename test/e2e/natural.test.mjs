@@ -224,3 +224,55 @@ test('there is a pause before the next sentence, and until it is over the one be
   assert.equal(later, then);
   assert.deepEqual(t.problems, []);
 });
+
+/** Every page takes this long to get, as in a large document. */
+const slowly = (frame, ms) =>
+  frame.evaluate((wait) => {
+    const { reading } = viewer.api;
+    const real = reading.page.bind(reading);
+    Object.defineProperty(reading, 'page', { configurable: true, value: async (number) => (await real(number), await new Promise((done) => setTimeout(done, wait)), real(number)) });
+  }, ms);
+const has = (label) => t.page.locator(`#player [aria-label="${label}"]:not([disabled])`).count();
+/** Press a button the moment that it is there. */
+const press = (label) => t.page.evaluate((name) => document.querySelector(`#player [aria-label="${name}"]`).click(), label);
+
+test('Stop, Pause and Close count too while it is still getting a page', async () => {
+  const frame = await begin('ready', { word: 0.02 });
+  await slowly(frame, 80);
+  const marked = () => frame.locator('.speaking').count();
+  for (const label of ['Stop', 'Pause', 'Stop and close']) {
+    for (const wait of [0, 90, 180, 270, 360]) {
+      await read();
+      await t.page.waitForSelector('#player [aria-label="Pause"]');
+      await t.page.waitForTimeout(wait);
+      await press(label);
+      const { length } = await played();
+      await t.page.waitForTimeout(450);
+      const what = `${label} after ${wait} ms`;
+      assert.equal(await has('Pause'), 0, `${what}: it goes on`);
+      assert.equal((await played()).length, length, `${what}: there is sound`);
+      if (label !== 'Pause') assert.equal(await marked(), 0, `${what}: still marked`);
+      if (label !== 'Stop and close') await press('Stop and close');
+    }
+  }
+  assert.deepEqual(t.problems, []);
+});
+
+test('a pause right after going on keeps the new place', async () => {
+  const frame = await begin('ready');
+  await read();
+  await t.page.waitForFunction(() => window.played.length === 1);
+  const first = (await asked())[0].text;
+  const text = () => frame.evaluate(() => [...document.querySelectorAll('.speaking .sentence')].map((one) => one.style.top).join());
+  const before = await text();
+  await slowly(frame, 150);
+  await press('Next sentence');
+  await t.page.waitForTimeout(400);
+  await press('Pause');
+  await until(async () => (await text()) && (await text()) !== before);
+  const { length } = await played();
+  await press('Read');
+  await until(async () => (await played()).length > length);
+  assert.notEqual((await asked()).at(-1).text, first);
+  assert.deepEqual(t.problems, []);
+});
