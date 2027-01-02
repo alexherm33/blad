@@ -755,10 +755,33 @@ startStudyLine({
   },
 });
 
+/* ---------- another computer ---------- */
+
+let syncState = await blad.sync.state();
+blad.onSync(async (state, { pins, places = [], covers = [] }) => {
+  syncState = state;
+  showSettings.synced();
+  if (pins) await pinsChanged();
+  else if (places.length && !active) drawRecents();
+  const same = (tab, path) => keyOf(tab.file.path) === keyOf(path);
+  for (const tab of tabs) {
+    const place = places.find(({ path }) => same(tab, path));
+    if (place?.page) tab.api?.readElsewhere(place.page);
+    if (covers.some((path) => same(tab, path))) tab.api?.coversElsewhere();
+  }
+});
+/** What the window shows after someone joined or left. */
+async function syncWith(how) {
+  syncState = await how();
+  await pinsChanged();
+  return syncState;
+}
+
 /* ---------- settings ---------- */
 
 const showSettings = settingsDialog({
   blad,
+  sync: { state: () => syncState, join: () => syncWith(blad.sync.join), leave: () => syncWith(blad.sync.leave) },
   settings: () => settings,
   change: changeSettings,
   quiet: () => speech.pause(),
@@ -840,6 +863,7 @@ function windowCommands() {
     { id: 'read-faster', label: 'Read faster', group: 'Read aloud', icon: 'nextParagraph', words: 'speech speed rate change', disabled: settings.speechRate >= SPEEDS.at(-1) && 'This is as fast as it goes.', run: () => quicker(1) },
     { id: 'read-slower', label: 'Read slower', group: 'Read aloud', icon: 'previousParagraph', words: 'speech speed rate change', disabled: settings.speechRate <= SPEEDS[0] && 'This is as slow as it goes.', run: () => quicker(-1) },
     { id: 'timer', label: 'Focus timer', group: 'Study', icon: 'timer', words: 'pomodoro break clock concentrate', run: () => $('timer-panel').showPopover({ source: $('timer') }) },
+    { id: 'sync', label: 'Sync with another computer…', group: 'Blad', icon: 'folder', words: 'onedrive dropbox cloud laptop desktop synchronise synchronize same settings', run: () => showSettings('sync') },
     { id: 'study-time', label: 'Study time…', group: 'Study', icon: 'timer', words: 'how long studied hours minutes today week statistics', run: () => showStudyTime() },
     { id: 'settings', label: 'Settings…', key: 'Ctrl+,', group: 'Blad', icon: 'settings', words: 'options preferences configure', run: () => showSettings() },
     { id: 'startup', label: 'How Blad starts…', group: 'Blad', icon: 'settings', words: 'startup behaviour behavior launch session settings', run: () => showSettings('general') },
@@ -1173,6 +1197,11 @@ window.connectViewer = (frameWindow) => {
       const read = await blad.readFile(tab.file.path);
       if (!read.ok) return read;
       Object.assign(tab.file, { path: read.path, name: read.name, mtimeMs: read.mtimeMs, view: tab.file.view ?? read.view });
+      // Read on elsewhere since then. Where on that page, this computer doesn't know.
+      if (read.elsewhere) {
+        const { x, y, ...view } = tab.file.view ?? {};
+        tab.file.view = { ...view, page: read.elsewhere };
+      }
       label(tab);
       return { ok: true, data: read.data };
     },

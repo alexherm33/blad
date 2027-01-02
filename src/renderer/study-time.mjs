@@ -29,12 +29,16 @@ export function weeksBack(days, today) {
 }
 
 /**
- * The time per document over some days, the most first. What took less than a minute is only counted:
+ * The time per document over some days, the most first. Time from another computer may only have the name of a
+ * document, as does one that wasn't saved yet: that goes with the document of that name. What took less than a minute is only counted:
  * `short` is how many documents that were, without those that were only passed. Time without a document has no name.
  */
 export function perDocument(lists) {
   const found = new Map();
-  for (const { path, name, ms } of lists.flat()) {
+  const entries = lists.flat();
+  const places = new Map(entries.filter(({ path }) => path).map(({ path, name }) => [name, path]));
+  for (const { path: own, name, ms } of entries) {
+    const path = own ?? places.get(name) ?? null;
     const key = path ? `p${path.toLowerCase()}` : name ? `n${name}` : '';
     const entry = found.get(key) ?? { path, ms: 0 };
     found.set(key, Object.assign(entry, { name, ms: entry.ms + ms }));

@@ -475,6 +475,8 @@ tr:hover .forget, .forget:focus-visible, .forget[aria-pressed="true"] { opacity:
 .set-play:hover { background: var(--hover); }
 .set-play:disabled { opacity: 0.35; background: none; cursor: default; }
 .set-note { margin: 6px 0 8px; color: var(--ink-soft); }
+.set-row + .set-note { margin-top: 14px; }
+.set-path { overflow-wrap: anywhere; }
 .set-colours { display: flex; align-items: center; gap: 8px; }
 .set-colours button { width: 28px; height: 28px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--swatch); cursor: pointer; forced-color-adjust: none; }
 .set-colours [aria-pressed="true"] { box-shadow: 0 0 0 2px var(--window-bg), 0 0 0 4px var(--accent); }

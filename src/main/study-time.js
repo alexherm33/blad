@@ -108,6 +108,14 @@ class StudyTime {
     this.#change(() => {});
   }
 
+  /** Up to and with this day, for when it was cleared on another computer. */
+  forgetDays(last) {
+    this.#settle();
+    const { days } = this.#store.data;
+    for (const day of Object.keys(days)) if (day <= last) delete days[day];
+    this.#store.changed();
+  }
+
   clear() {
     this.#settle();
     return this.#store.remove({ asked: true });

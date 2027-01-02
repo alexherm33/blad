@@ -8,12 +8,13 @@ const path = require('node:path');
 const { pdfPathsFromArgv, readPdf, writeAtomic, explain, JsonStore } = require('./files.js');
 const { findCovers, keepCovers } = require('./covers.js');
 const { listFolder, readInFolder } = require('./folder.js');
-const { isPdfPath, cleanView, SessionStore, ClosedTabs, Pins, Habits, Thumbnails, statOf } = require('./library.js');
+const { fileKey, isPdfPath, cleanView, SessionStore, ClosedTabs, Pins, Habits, Thumbnails, statOf } = require('./library.js');
 const { PUBLIC_SETTINGS, SETTING_DEFAULTS, cleanSettings } = require('./settings.js');
 const { RecoveryStore } = require('./recovery.js');
 const { usableBounds } = require('./bounds.js');
 const { FocusTimer, timerNews } = require('./timer.js');
 const { StudyTime } = require('./study-time.js');
+const { Sync } = require('./sync.js');
 const { Updater } = require('./updates.js');
 const { VoiceFiles } = require('./voice-files.js');
 const { Speaker } = require('./speaker.js');
@@ -82,6 +83,8 @@ let pins;
 let habits;
 /** How long someone studied. */
 let studyTime;
+/** With another computer, through a folder. */
+let sync;
 let thumbnails;
 let voices;
 let speaker;
@@ -155,6 +158,8 @@ async function start() {
   pins = await new Pins(path.join(userData, 'pinned.json')).load();
   habits = await new Habits(path.join(userData, 'habits.json')).load();
   thumbnails = new Thumbnails(path.join(userData, 'thumbnails'));
+  sync = new Sync(path.join(userData, 'sync.json'), withSync, { changed: showSync });
+  await atMost(1500, sync.load()); // So that a document opens where it was left on the other computer.
   nativeTheme.themeSource = theme().scheme ?? 'system';
 
   protocol.handle('app', serve);
@@ -312,6 +317,7 @@ function createWindow() {
   win.on('blur', () => studyTime.look(false));
   win.on('focus', () => {
     studyTime.look(true);
+    sync.look();
     win.flashFrame(false);
     notice?.close(); // It would stay behind in the notification centre.
     notice = null;
@@ -329,7 +335,7 @@ function showThemeInTitleBar() {
 nativeTheme.on('updated', showThemeInTitleBar);
 
 app.on('window-all-closed', async () => {
-  await Promise.all([settings, recents, covers, sessions, closedTabs, pins, habits, studyTime].map((store) => store?.flush()));
+  await Promise.all([settings, recents, covers, sessions, closedTabs, pins, habits, studyTime, sync].map((store) => store?.flush()));
   app.quit();
 });
 
@@ -377,9 +383,14 @@ handle('files:read', async (file, { remember = true } = {}) => {
   try {
     const { data, mtimeMs } = await readPdf(full);
     writable.add(full);
+    await atMost(400, sync.look());
     const known = recents.data.files.find((entry) => samePath(entry.path, full));
     const pinned = pins.find(full)?.view;
+    // A pinned document opens just as it was left. The page rail is as it is everywhere.
+    const left = pinned ? { ...pinned, rail: undefined } : known ? { page: known.page, scale: known.scale } : null;
+    const elsewhere = sync.pageElsewhere(full);
     if (remember) {
+      shownPages.delete(fileKey(full));
       touchRecent(full);
       pins.note(full, { opened: Date.now() });
     }
@@ -389,8 +400,9 @@ handle('files:read', async (file, { remember = true } = {}) => {
       name: path.basename(full),
       data,
       mtimeMs,
-      // A pinned document opens just as it was left. The page rail is as it is everywhere.
-      view: pinned ? { ...pinned, rail: undefined } : known ? { page: known.page, scale: known.scale } : null,
+      // This computer may never have had it open.
+      view: elsewhere ? { ...left, page: elsewhere } : left,
+      elsewhere,
     };
   } catch (error) {
     return { ok: false, missing: error.code === 'ENOENT', name: path.basename(full), message: explain(error) };
@@ -511,7 +523,13 @@ handle('recents:clear', () => {
   app.clearRecentDocuments();
   recents.changed();
 });
+/** The page on which each open document is, to notice that someone turned it. */
+const shownPages = new Map();
 handle('recents:view', (file, { page, pages, scale, view }) => {
+  // Opening or closing a document is not reading on, or it would win from the computer where someone did.
+  const before = shownPages.get(fileKey(file));
+  shownPages.set(fileKey(file), page);
+  if (before && before !== page) sync.note('places', file, { page });
   pins.note(file, { view: { ...view, page, pages, scale } });
   const entry = recents.data.files.find((known) => samePath(known.path, file));
   if (!entry) return;
@@ -527,6 +545,7 @@ handle('covers:get', (file) => {
 });
 handle('covers:set', (file, kept) => {
   if (keepCovers(covers.data.files, file, kept)) covers.changed();
+  sync.note('covers', file, kept?.boxes?.length ? kept : null);
 });
 
 /* Copies of unsaved work */
@@ -569,16 +588,23 @@ handle('pins:look', async (file) => {
   const stats = isPdfPath(file) && pins.find(file) ? await statOf(file) : null;
   return { there: Boolean(stats), mtimeMs: stats?.mtimeMs ?? null, size: stats?.size ?? null };
 });
-handle('pins:add', (file) => {
+handle('pins:add', async (file) => {
   const known = recents.data.files.find((entry) => isPdfPath(file) && samePath(entry.path, file));
-  return pins.add(file, { view: known && cleanView(known), opened: known?.opened });
+  const added = await pins.add(file, { view: known && cleanView(known), opened: known?.opened });
+  if (added) sync.note('pins', file, { label: null });
+  return added;
 });
 handle('pins:remove', async (file) => {
   pins.remove(file);
+  sync.note('pins', file, null);
   await thumbnails.remove(file);
 });
 handle('pins:order', (paths) => pins.order(paths));
-handle('pins:rename', (file, label) => pins.rename(file, label));
+handle('pins:rename', (file, label) => {
+  pins.rename(file, label);
+  const entry = pins.find(file);
+  if (entry) sync.note('pins', file, { label: entry.label });
+});
 
 /** The user shows where a document went. Every list in which it was gets the new place. */
 handle('files:locate', async (file) => {
@@ -595,6 +621,11 @@ handle('files:locate', async (file) => {
   sessions.relink(file, to);
   closedTabs.relink(file, to);
   await pins.relink(file, to);
+  const pin = pins.find(to);
+  if (pin && !samePath(file, to)) {
+    sync.note('pins', file, null);
+    sync.note('pins', to, { label: pin.label });
+  }
   const { files } = recents.data;
   const entry = files.find((known) => samePath(known.path, file));
   if (entry && !files.some((known) => samePath(known.path, to))) entry.path = to;
@@ -625,12 +656,16 @@ const FORGET = {
   closed: () => closedTabs.clear(),
   places: async () => {
     for (const entry of recents.data.files) for (const key of ['page', 'pages', 'scale']) delete entry[key];
+    sync.forgetPlaces();
     await Promise.all([recents.flush(), pins.forgetPlaces()]);
   },
   spoken: () => habits.clear('spoken'),
   thumbnails: () => thumbnails.clear(),
   commands: () => habits.clear('commands'),
-  study: () => studyTime.clear(),
+  study: () => {
+    sync.forgetStudy();
+    return studyTime.clear();
+  },
 };
 handle('privacy:forget', async (what) => {
   if (!Object.hasOwn(FORGET, what)) return false;
@@ -683,7 +718,7 @@ handle('update:check', () => updater.check({ byHand: true }));
 handle('update:install', async (paths) => {
   // Written down first: the installer ends Blad soon after it starts.
   settings.data.reopen = await savedFiles(paths);
-  await Promise.all([settings, covers, recents, sessions, closedTabs, pins, habits, studyTime].map((store) => store.flush()));
+  await Promise.all([settings, covers, recents, sessions, closedTabs, pins, habits, studyTime, sync].map((store) => store.flush()));
   const result = await updater.install();
   if (!result.ok) {
     settings.data.reopen = null;
@@ -691,6 +726,63 @@ handle('update:install', async (paths) => {
   }
   return result;
 });
+
+/* Sync with another computer */
+
+/** Wait for it, but not for long: a folder on a slow drive may not hold anything up. */
+const atMost = (ms, job) => Promise.race([job, new Promise((resolve) => setTimeout(resolve, ms))]);
+
+/** What of Blad goes along, and how news from the other computer gets its place here. */
+const withSync = {
+  seed: () => ({
+    places: [
+      ...recents.data.files.filter(({ page }) => page).map(({ path: file, page, opened }) => ({ file, value: { page }, at: opened })),
+      ...pins.files.filter(({ view }) => view?.page).map(({ path: file, view, opened, pinned }) => ({ file, value: { page: view.page }, at: opened ?? pinned })),
+    ],
+    pins: pins.files.map(({ path: file, label, pinned }) => ({ file, value: { label }, at: pinned })),
+    covers: covers.data.files.map(({ path: file, pages, boxes }) => ({ file, value: { pages, boxes } })),
+  }),
+  days: () => studyTime.state.days,
+  forgetDays: (day) => studyTime.forgetDays(day),
+  async apply(kind, file, value) {
+    if (kind === 'places') {
+      const entry = recents.data.files.find((known) => samePath(known.path, file));
+      if (entry) {
+        if (value) entry.page = value.page;
+        else for (const key of ['page', 'pages', 'scale']) delete entry[key];
+        recents.changed();
+      }
+      pins.turnTo(file, value?.page);
+    } else if (kind === 'covers') {
+      if (keepCovers(covers.data.files, file, value ?? { pages: 1, boxes: [] })) covers.changed();
+    } else if (!value) {
+      pins.remove(file);
+      await thumbnails.remove(file);
+    } else {
+      // The list of pins may arrive before the document itself does.
+      if (!pins.find(file) && !((await statOf(file)) && (await pins.add(file)))) return false;
+      pins.rename(file, value.label);
+    }
+    return true;
+  },
+};
+
+function showSync(news = {}) {
+  win?.webContents.send('sync', sync.state, { ...news, places: news.places?.map((file) => ({ path: file, page: sync.pageElsewhere(file) })) });
+}
+
+handle('sync:state', () => sync.state);
+handle('sync:join', async () => {
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Choose a folder that is on both computers',
+    buttonLabel: 'Use this folder',
+    defaultPath: sync.state.folder ?? process.env.OneDrive ?? undefined,
+    properties: ['openDirectory'],
+  });
+  const folder = result.canceled ? null : result.filePaths[0];
+  return folder ? sync.join(folder) : sync.state;
+});
+handle('sync:leave', () => sync.leave());
 
 /* Focus timer */
 
@@ -742,7 +834,10 @@ handle('timer', (action, value) => {
 /* Study time */
 
 handle('study:at', (now) => studyTime.at(now));
-handle('study:get', () => studyTime.state);
+handle('study:get', () => {
+  const { days, ...state } = studyTime.state;
+  return { ...state, days: sync.withOthers(days), others: sync.state.others };
+});
 
 // Signatures are encrypted with the Windows account, so copying the file elsewhere is useless.
 handle('signatures:get', () => {

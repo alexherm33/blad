@@ -18,7 +18,7 @@ const FORGET = [
 ];
 
 /** `change` changes settings, and `forgotten` tells the window what was cleared. */
-export function settingsDialog({ blad, settings, change, forgotten, opening, closed, quiet }) {
+export function settingsDialog({ blad, sync, settings, change, forgotten, opening, closed, quiet }) {
   let dialog = null;
   /** The voice that is being tried. */
   let sample = null;
@@ -187,9 +187,61 @@ export function settingsDialog({ blad, settings, change, forgotten, opening, clo
     ];
   }
 
-  function privacy() {
+  const PROBLEMS = {
+    gone: 'Blad can’t find this folder now. Is the drive connected, and does OneDrive or the other program run? Blad tries again by itself.',
+    write: 'Blad can’t write in this folder. Is it read-only, or is the drive full? Blad tries again by itself.',
+  };
+  const ago = (time) => {
+    const minutes = Math.round((Date.now() - time) / 60_000);
+    if (minutes < 2) return 'just now';
+    if (minutes < 60) return `${minutes} minutes ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 48) return hours === 1 ? 'an hour ago' : `${hours} hours ago`;
+    return `${Math.round(hours / 24)} days ago`;
+  };
+
+  /** Only the line about the other computer. The buttons stay, as someone may be about to press one. */
+  let tellSync = () => {};
+  function syncing() {
+    const { folder } = sync.state();
+    const about = el('small', { role: 'status' });
+    tellSync = () => {
+      const { problem, others, seen } = sync.state();
+      about.textContent = problem ? PROBLEMS[problem] : others ? `${others === 1 ? 'One other computer' : `${others} other computers`}. The last news came ${ago(seen)}.` : 'No other computer yet. Choose the same folder there too.';
+    };
+    const act = (how) => async ({ target }) => {
+      target.disabled = true;
+      const before = sync.state().folder;
+      await how();
+      target.disabled = false;
+      if (!dialog.isConnected || (sync.state().folder === before && before === folder)) return;
+      draw('sync');
+      dialog.querySelector('.set-body .button').focus();
+    };
+    const pick = (label) => el('button', { type: 'button', class: 'button', onclick: act(sync.join) }, label);
+    const along = [
+      el('p', { class: 'set-note' }, 'Study time, the page you were on, pinned documents and the boxes of Cover the answers come along. For pages, pins and boxes your PDFs have to be in this folder. Highlights and notes are in the PDF itself: save it, and they come along too.'),
+      el('p', { class: 'set-note' }, 'Blad writes all this, with the names of your PDFs, in “Blad sync” inside the folder. So it is also with the company that syncs it, such as Microsoft for OneDrive. Blad itself sends nothing, and your signatures and settings are never in there.'),
+    ];
+    if (!folder) {
+      return [
+        el('p', { class: 'set-note' }, 'Do you use Blad on two computers? Choose the folder with your PDFs that OneDrive, Dropbox or a similar program keeps the same on both. Then choose it on the other computer too.'),
+        el('div', { class: 'set-row' }, el('span', {}, 'Sync is off'), pick('Choose a folder…')),
+        ...along,
+      ];
+    }
+    tellSync();
     return [
-      el('p', { class: 'set-note' }, 'All of this stays on this computer. Clearing it never changes or deletes your PDFs.'),
+      el('div', { class: 'set-row' }, el('span', { class: 'set-path' }, folder, about), pick('Change…')),
+      el('div', { class: 'set-row' }, el('span', {}, 'Stop syncing on this computer', el('small', {}, 'Takes what this computer wrote out of the folder, so its study time no longer counts on the other one. Everything here stays.')), el('button', { type: 'button', class: 'button', onclick: act(sync.leave) }, 'Turn off')),
+      ...along,
+    ];
+  }
+
+  function privacy() {
+    const synced = Boolean(sync.state().folder);
+    return [
+      el('p', { class: 'set-note' }, synced ? 'This is on this computer, and part of it is in the folder you chose under Sync. Clearing study time or where you were does so on your other computers too. It never changes or deletes your PDFs.' : 'All of this stays on this computer. Clearing it never changes or deletes your PDFs.'),
       check('studyTime', 'Count how long I study', 'Off: nothing new is counted. What was counted stays until you clear it.'),
       ...FORGET.map(([what, label, about]) => {
         const button = el('button', { type: 'button', class: 'button', 'aria-label': `Clear: ${label}` }, 'Clear');
@@ -206,7 +258,7 @@ export function settingsDialog({ blad, settings, change, forgotten, opening, clo
     ];
   }
 
-  const PARTS = { general: ['General', general], home: ['Home screen', home], reading: ['Reading aloud', reading], privacy: ['Privacy', privacy] };
+  const PARTS = { general: ['General', general], home: ['Home screen', home], reading: ['Reading aloud', reading], sync: ['Sync', syncing], privacy: ['Privacy', privacy] };
 
   function draw(part) {
     for (const button of dialog.querySelectorAll('[role=tab]')) {
@@ -220,7 +272,7 @@ export function settingsDialog({ blad, settings, change, forgotten, opening, clo
     body.scrollTop = 0;
   }
 
-  return function open(part = 'general') {
+  function open(part = 'general') {
     if (document.querySelector('dialog[open]')) return;
     const names = Object.keys(PARTS);
     const tabs = el('div', { class: 'set-tabs', role: 'tablist', 'aria-label': 'Settings', 'aria-orientation': 'vertical' }, ...names.map((name) => el('button', { type: 'button', role: 'tab', id: `set-${name}`, 'aria-controls': 'set-body', dataset: { part: name }, onclick: () => draw(name) }, PARTS[name][0])));
@@ -250,7 +302,8 @@ export function settingsDialog({ blad, settings, change, forgotten, opening, clo
     opening();
     dialog.showModal();
     tabs.querySelector('[aria-selected=true]').focus();
-  };
+  }
+  return Object.assign(open, { synced: () => tellSync() });
 }
 
 const DEFAULTS = { speechVoices: {}, speechRate: 1, speechVolume: 1, speechMark: true, speechWords: true, speechColour: '#ffd23f', speechStrength: 0.4, speechFollow: true, speechSkip: true, speechSources: true, speechResume: true, speechKey: 'Ctrl+Shift+U' };

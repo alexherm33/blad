@@ -40,6 +40,7 @@ To open every PDF with Blad: click **Always open PDFs with Blad** on the home sc
 | Cover the answers | Drag boxes over solutions or the labels in a diagram, and click one to see what is under it. Also on scans and pictures. |
 | Focus timer | Work in rounds of 25 minutes with breaks in between, like the Pomodoro technique. |
 | Study time | See how long you really studied: today, per day of the week and per document. |
+| Sync | Go on where you were on another computer: study time, pages, pinned documents and covered answers, through your own OneDrive or Dropbox folder. |
 | Themes | Light, Dark, Old paper, Black, and twelve with a picture behind the window: Nebula, Earth, Mountains, Northern lights, Cherry blossom, Summer lake, Old town, Evening canal, Golden Gate, Neon harbour, Deep sea and Sunrise. |
 
 Marks are saved as standard PDF annotations, so other readers show them and you can change them later. Press **F1** in a document for the keyboard shortcuts. Other programs may call an underline a highlight, and a line, arrow, box or stamp a drawing or picture, because that is how Blad stores them.
@@ -139,7 +140,7 @@ Choose **More > Cover the answers**, or press **C**, and drag a box over everyth
 
 A click on a box shows what is under it, and the round button at its corner covers it again. **More > Cover all again** closes them all. Closed boxes cover the page previews too. While a box is closed, the words, links and fields under it can't be copied or reached with **Tab**. (Copying the whole document with **Ctrl+A** and **Ctrl+C** can still include them.) **Test yourself** asks for the boxes too.
 
-Blad keeps the boxes on this computer only. They are not part of the PDF, so they are never printed and don’t come along when you send the file or open it on another computer.
+Blad keeps the boxes apart from the PDF, so they are never printed and don’t come along when you send the file. With [sync](#use-blad-on-two-computers) they do appear on your other computer.
 
 ### Focus timer
 
@@ -159,7 +160,22 @@ Time counts while:
 
 Breaks of the timer and the time your computer sleeps don't count, and no minute counts twice. If you take notes in another program without the timer, Blad can't see that you are studying. It can't see whether you are concentrating either.
 
-It all stays on your computer, for about a year. Under **Settings > Privacy** you can turn it off or clear it. A laptop and a desktop each keep their own time.
+It all stays on your computer, for about a year. Under **Settings > Privacy** you can turn it off or clear it. A laptop and a desktop each keep their own time, unless you use sync.
+
+### Use Blad on two computers
+
+Keep your PDFs in a folder that OneDrive, Dropbox or a similar program syncs. Highlights and notes are saved in the PDF itself, so they come along once you save. Save and close a document on one computer before you open it on the other, or you can end up with two versions.
+
+For the rest, open **Settings > Sync** on both computers and choose that same folder. Then these come along too:
+
+- the page you were on. If the document is open already, Blad offers to go there and never turns the page by itself;
+- pinned documents and their names, but not their order;
+- the boxes of Cover the answers;
+- study time, added up over your computers. If you use both at the same moment, that moment counts on both.
+
+Pages, pins and boxes only come along for PDFs in the folder. If something changed on both computers, the newest change wins. Blad looks every 20 seconds, and the rest depends on how fast the other program syncs.
+
+Blad itself sends nothing over the internet for this. It writes one small file per computer in **Blad sync** inside the folder, with the names of your PDFs and your study times, so the company that syncs the folder stores those too. Your settings and signatures are never in it. Clearing study time or where you were does so on all your computers. **Turn off** takes the file of this computer away again.
 
 ### Themes
 
@@ -209,6 +225,7 @@ Built on Electron, [PDF.js](https://mozilla.github.io/pdf.js/), [pdf-lib](https:
 - `src/main/updates.js` finds, downloads and starts new versions. It only takes a release on GitHub with a tag like `v1.7.0` and an installer named `Blad-Setup-1.7.0.exe`.
 - `src/main/timer.js` keeps the time of the focus timer, because Windows slows down the clocks of a minimised window. `src/renderer/timer.js` shows it.
 - `src/main/study-time.js` counts study time: the window only tells it what is on screen, what is read aloud and that someone is there. `src/renderer/study-dialog.js` shows it, `study-time.mjs` does the sums.
+- `src/main/sync.js` keeps computers alike through a folder. Each writes only its own file there, and for every document the newest change wins.
 - `src/renderer/themes.json` and `themes.css` hold the themes. A new one needs an entry in both. `node build/scenes.mjs nebula` paints a picture again.
 - `src/renderer/scenes.js` lets the graphics card draw the themes that really move, each described in its own `scene-*.js`. Without a usable graphics card they show a still picture. `node build/earth.mjs` rolls the picture of Earth out again into land and clouds, to wrap around the globe. `node build/photos.mjs mountains aurora bay noise`, and then `still-mountains still-aurora`, cuts the pictures of Mountains, Northern lights and Golden Gate into layers again. `node build/paintings.mjs blossom lake town canal bay neon` makes the pictures and movement maps from `build/paintings` again.
 - `src/renderer/viewer` is one document. `safety.js` makes the recovery copies, `ocr.js` reads scans. `selecting.js` lets the text selection follow the mouse and draws it. `marks.js` finds the words under every highlight, for the study summary in `study.js` and the test in `quiz.js`. `pages.js` changes pages, `appearance.js` draws text boxes with letters PDF.js can’t write, and `proof.js` checks that what was saved can be read back.
@@ -220,6 +237,6 @@ Built on Electron, [PDF.js](https://mozilla.github.io/pdf.js/), [pdf-lib](https:
 
 The natural voices are made by [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) of Kyutai ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), which forbids harmful use. `build/voices.py` turns Kyutai's own files into the ones that Blad downloads. Daan comes from the [CML-TTS dataset](https://huggingface.co/datasets/ylacombe/cml-tts) and Alba is voiced by Alba MacKenna, both CC BY 4.0. They run on [ONNX Runtime](https://onnxruntime.ai) (MIT).
 
-Settings, the recent files list and saved signatures (encrypted for your Windows account) are in `%APPDATA%\Blad`. So are `session.json` (with the one before it in `session.previous.json`), `closed.json`, `pinned.json`, `habits.json`, `study.json` (study time) and the pictures in `thumbnails`. The natural voices are in `voices`. The lists hold where files are and where you were in them, never their text; only the pictures show a first page. **Settings > Privacy** clears each of them.
+Settings, the recent files list and saved signatures (encrypted for your Windows account) are in `%APPDATA%\Blad`. So are `session.json` (with the one before it in `session.previous.json`), `closed.json`, `pinned.json`, `habits.json`, `study.json` (study time), `sync.json` (what this computer shares, if you use sync) and the pictures in `thumbnails`. The natural voices are in `voices`. The lists hold where files are and where you were in them, never their text; only the pictures show a first page. **Settings > Privacy** clears each of them.
 
 If `npm run dist` stops with `spawn EPERM`, Windows refused to start the freshly built program, most likely because a virus scanner was still checking it. Wait a moment and run it again.

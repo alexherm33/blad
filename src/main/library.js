@@ -358,6 +358,15 @@ class Pins {
     this.#store.changed();
   }
 
+  /** Someone went on reading on another computer. Null when the place was forgotten there. */
+  turnTo(file, page) {
+    const entry = this.find(file);
+    if (!entry) return;
+    const { x, y, page: _page, ...rest } = entry.view ?? {};
+    entry.view = cleanView(page ? { ...rest, page } : { pages: rest.pages });
+    this.#store.changed();
+  }
+
   async relink(from, to) {
     const entry = this.find(from);
     if (!entry) return;

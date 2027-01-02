@@ -1787,6 +1787,14 @@ const api = {
     reader.clear();
   },
   rememberView,
+  /** Someone went on in this document on another computer. Never turn the page by itself: they may be reading here. */
+  async readElsewhere(page) {
+    if (!(await loaded) || gone || !host.isActive() || presenting() || quiz.running || page > doc.numPages || page === pdfViewer.currentPageNumber) return;
+    toast(`You were on page ${labels?.[page - 1] || page} on your other computer`, { label: 'Go there', run: () => (pdfViewer.currentPageNumber = page) });
+  },
+  async coversElsewhere() {
+    if ((await loaded) && !gone && !quiz.running) await covers.reload();
+  },
   /** Go to a page that a search of a folder found, with the words marked there. */
   async showFound({ page, text, wholeWords }) {
     if (!(await loaded) || gone || !host.isActive()) return;

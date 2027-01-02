@@ -66,6 +66,20 @@ export class Covers {
     this.resume();
   }
 
+  /** They were changed on another computer. Not while someone is at work on them here: then these are the newest. */
+  async reload() {
+    if (this.editing || this.#drag || this.#off || this.#arrangement !== this.#onDisk) return;
+    const open = new Set(this.boxes.filter((box) => box.open).map((box) => JSON.stringify(plain(box))));
+    const pages = this.pdfViewer.pagesCount;
+    const kept = await this.blad.getCovers(this.file.path);
+    if (this.editing || this.#off || pages !== this.pdfViewer.pagesCount) return;
+    this.boxes = (kept?.boxes ?? []).filter(({ page }) => page < pages).map((box) => ({ ...box, open: open.has(JSON.stringify(plain(box))) }));
+    this.#undo = [];
+    this.#redo = [];
+    this.#selected = null;
+    this.draw();
+  }
+
   /** The pages are there, and the boxes fit them. */
   resume() {
     this.#off = false;

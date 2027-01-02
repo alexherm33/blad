@@ -22,7 +22,7 @@ export function studyTimeDialog({ blad, opening, closed, showPrivacy }) {
 
   return async function open() {
     if (document.querySelector('dialog[open]')) return;
-    const { on, today, days } = await blad.studyTime.get();
+    const { on, today, days, others } = await blad.studyTime.get();
     if (document.querySelector('dialog[open]')) return; // Something else was asked in the meantime.
     const first = weeksBack(days, today);
     let back = 0;
@@ -96,7 +96,7 @@ export function studyTimeDialog({ blad, opening, closed, showPrivacy }) {
       chart,
       heading,
       list,
-      el('p', { class: 'studied-note' }, 'Time counts while you use a PDF, listen to it or run a focus round. It stops after 5 minutes without any of these, and during breaks.'),
+      el('p', { class: 'studied-note' }, 'Time counts while you use a PDF, listen to it or run a focus round. It stops after 5 minutes without any of these, and during breaks.', others ? ` The time of your other computer${others > 1 ? 's' : ''} is in here too.` : null),
       el('div', { class: 'actions' }, el('button', { type: 'button', class: 'link', onclick: toPrivacy }, 'Turn off or clear…'), done),
     );
     dialog.addEventListener('keydown', (event) => event.stopPropagation());
