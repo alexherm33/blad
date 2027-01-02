@@ -13,6 +13,7 @@ const { PUBLIC_SETTINGS, SETTING_DEFAULTS, cleanSettings } = require('./settings
 const { RecoveryStore } = require('./recovery.js');
 const { usableBounds } = require('./bounds.js');
 const { FocusTimer, timerNews } = require('./timer.js');
+const { StudyTime } = require('./study-time.js');
 const { Updater } = require('./updates.js');
 const { VoiceFiles } = require('./voice-files.js');
 const { Speaker } = require('./speaker.js');
@@ -79,6 +80,8 @@ let sessions;
 let closedTabs;
 let pins;
 let habits;
+/** How long someone studied. */
+let studyTime;
 let thumbnails;
 let voices;
 let speaker;
@@ -139,6 +142,9 @@ async function start() {
   Object.assign(settings.data, SETTING_DEFAULTS, cleanSettings(settings.data));
   timer = new FocusTimer(settings.data.timer, showTimer);
   powerMonitor.on('resume', () => timer.check());
+  studyTime = await new StudyTime(path.join(userData, 'study.json')).load({ on: settings.data.studyTime });
+  powerMonitor.on('lock-screen', () => studyTime.look(false));
+  powerMonitor.on('unlock-screen', () => studyTime.look(Boolean(win?.isFocused())));
   recovery = new RecoveryStore(path.join(userData, 'recovery'));
   recents = await new JsonStore(path.join(userData, 'recents.json'), { files: [] }).load();
   if (!Array.isArray(recents.data.files)) recents.data.files = [];
@@ -268,6 +274,7 @@ function createWindow() {
   webContents.on('render-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit') return;
     rendererReady = false;
+    studyTime.leave();
     dialog.showErrorBox('Blad ran into a problem', `The window stopped working (${details.reason}) and will reload. It then offers your unsaved changes back.`);
     win?.webContents.reload();
   });
@@ -300,8 +307,11 @@ function createWindow() {
   });
   win.on('closed', () => {
     win = null;
+    studyTime.leave();
   });
+  win.on('blur', () => studyTime.look(false));
   win.on('focus', () => {
+    studyTime.look(true);
     win.flashFrame(false);
     notice?.close(); // It would stay behind in the notification centre.
     notice = null;
@@ -319,7 +329,7 @@ function showThemeInTitleBar() {
 nativeTheme.on('updated', showThemeInTitleBar);
 
 app.on('window-all-closed', async () => {
-  await Promise.all([settings, recents, covers, sessions, closedTabs, pins, habits].map((store) => store?.flush()));
+  await Promise.all([settings, recents, covers, sessions, closedTabs, pins, habits, studyTime].map((store) => store?.flush()));
   app.quit();
 });
 
@@ -620,6 +630,7 @@ const FORGET = {
   spoken: () => habits.clear('spoken'),
   thumbnails: () => thumbnails.clear(),
   commands: () => habits.clear('commands'),
+  study: () => studyTime.clear(),
 };
 handle('privacy:forget', async (what) => {
   if (!Object.hasOwn(FORGET, what)) return false;
@@ -646,6 +657,7 @@ handle('settings:set', (changes) => {
   if (changes.pinnedPreviews === false) thumbnails.clear();
   if (changes.speechResume === false) habits.clear('spoken');
   if (changes.rememberCommands === false) habits.clear('commands');
+  if ('studyTime' in changes) studyTime.set(settings.data.studyTime);
   settings.changed();
 });
 
@@ -671,7 +683,7 @@ handle('update:check', () => updater.check({ byHand: true }));
 handle('update:install', async (paths) => {
   // Written down first: the installer ends Blad soon after it starts.
   settings.data.reopen = await savedFiles(paths);
-  await Promise.all([settings, covers, recents, sessions, closedTabs, pins, habits].map((store) => store.flush()));
+  await Promise.all([settings, covers, recents, sessions, closedTabs, pins, habits, studyTime].map((store) => store.flush()));
   const result = await updater.install();
   if (!result.ok) {
     settings.data.reopen = null;
@@ -702,6 +714,7 @@ const Notice = process.env.BLAD_USER_DATA ? QuietNotice : Notification;
 let notice = null;
 
 function showTimer(state, ended) {
+  studyTime?.timer(state);
   const news = ended && { ended, ...timerNews(ended, state) };
   win?.webContents.send('timer', state, news);
   if (!news || !win || win.isFocused()) return;
@@ -725,6 +738,11 @@ handle('timer', (action, value) => {
   else if (['start', 'pause', 'reset', 'clearRounds'].includes(action)) timer[action]();
   return timer.state;
 });
+
+/* Study time */
+
+handle('study:at', (now) => studyTime.at(now));
+handle('study:get', () => studyTime.state);
 
 // Signatures are encrypted with the Windows account, so copying the file elsewhere is useless.
 handle('signatures:get', () => {

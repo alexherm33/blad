@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('blad', {
   getSettings: call('settings:get'),
   setSettings: call('settings:set'),
   timer: call('timer'),
+  studyTime: { at: call('study:at'), get: call('study:get') },
   update: { state: call('update:state'), check: call('update:check'), install: call('update:install') },
   getSignatures: call('signatures:get'),
   setSignatures: call('signatures:set'),

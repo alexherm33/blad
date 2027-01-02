@@ -14,6 +14,7 @@ const FORGET = [
   ['spoken', 'Where reading aloud stopped', 'The last sentence that was read of each document.'],
   ['thumbnails', 'Pictures of pinned documents', 'Small pictures of the first pages. They are made again when they are needed.'],
   ['commands', 'Which commands you use', 'What puts your own commands at the top of Ctrl+K.'],
+  ['study', 'Study time', 'How long you studied, for every day and every document.'],
 ];
 
 /** `change` changes settings, and `forgotten` tells the window what was cleared. */
@@ -189,6 +190,7 @@ export function settingsDialog({ blad, settings, change, forgotten, opening, clo
   function privacy() {
     return [
       el('p', { class: 'set-note' }, 'All of this stays on this computer. Clearing it never changes or deletes your PDFs.'),
+      check('studyTime', 'Count how long I study', 'Off: nothing new is counted. What was counted stays until you clear it.'),
       ...FORGET.map(([what, label, about]) => {
         const button = el('button', { type: 'button', class: 'button', 'aria-label': `Clear: ${label}` }, 'Clear');
         const news = el('span', { class: 'sr', role: 'status' });

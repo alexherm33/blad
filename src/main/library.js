@@ -483,4 +483,4 @@ async function statOf(file, patience = 2500) {
   }
 }
 
-module.exports = { fileKey, sameFile, isPdfPath, cleanView, cleanSession, SessionStore, ClosedTabs, Pins, Habits, Thumbnails, statOf };
+module.exports = { VersionedStore, fileKey, sameFile, isPdfPath, cleanView, cleanSession, SessionStore, ClosedTabs, Pins, Habits, Thumbnails, statOf };

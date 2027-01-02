@@ -13,6 +13,7 @@ import { SPEEDS, speechPlayer } from './speech.js';
 import { soundRecorder } from './recording.js';
 import { closeTimer, startTimer } from './timer.js';
 import { startNatural } from './natural.js';
+import { startStudyLine, studyTimeDialog } from './study-dialog.js';
 import { startUpdates } from './updates.js';
 
 const { blad } = window;
@@ -86,6 +87,7 @@ function label(tab) {
   tab.frame.title = name;
   tab.element.classList.toggle('dirty', tab.dirty);
   keepSession();
+  if (tab === active) tellStudyTime();
 }
 
 function choose(tab) {
@@ -124,6 +126,7 @@ function activate(tab, { keys = true, aside = false } = {}) {
     $('home-button').setAttribute('aria-current', 'page');
     drawRecents();
   }
+  tellStudyTime(true);
 }
 
 /** Put every document in its place. */
@@ -704,6 +707,7 @@ const speech = speechPlayer({
 });
 speech.onChange(() => {
   for (const tab of tabs) tab.api?.onReading(speech.tab === tab ? speech.state : null);
+  tellStudyTime();
 });
 
 const recorder = soundRecorder({ blad, root: $('recording'), speech, showVoices: () => showSettings('reading') });
@@ -713,6 +717,43 @@ function toggleReading(tab) {
   if (speech.tab === tab && speech.state !== 'stopped') speech.toggle();
   else speech.start(tab);
 }
+
+/* ---------- study time ---------- */
+
+/** Often enough to know that someone is there. */
+const TELL_EVERY = 10_000;
+let usedAt = -Infinity;
+let told = '';
+/** What is on screen and what is read aloud. The main process keeps the time, as it does for the timer. */
+function tellStudyTime(used = false) {
+  const named = (tab) => (tab ? { path: tab.file.path, name: tab.file.name } : null);
+  const now = { shown: named(active), voice: ['playing', 'waiting'].includes(speech.state) ? named(speech.tab) : null };
+  const same = JSON.stringify(now);
+  if (!used && same === told) return;
+  if (used) usedAt = performance.now();
+  told = same;
+  blad.studyTime.at({ ...now, used });
+}
+let pointer = '';
+/** Anything that someone does in a document, or in the window around it. */
+function noticeUse(target) {
+  const noticed = (event) => {
+    // The browser also reports a move when the page scrolls under a mouse that lies still.
+    if (event.type === 'pointermove' && pointer === (pointer = `${event.screenX} ${event.screenY}`)) return;
+    if (active && performance.now() - usedAt > TELL_EVERY) tellStudyTime(true);
+  };
+  for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown']) target.addEventListener(type, noticed, { capture: true, passive: true });
+}
+noticeUse(window);
+
+const showStudyTime = studyTimeDialog({ blad, opening: () => holdKeys(), closed: () => backToDocument(), showPrivacy: () => showSettings('privacy') });
+startStudyLine({
+  blad,
+  show() {
+    closeTimer();
+    showStudyTime();
+  },
+});
 
 /* ---------- settings ---------- */
 
@@ -799,6 +840,7 @@ function windowCommands() {
     { id: 'read-faster', label: 'Read faster', group: 'Read aloud', icon: 'nextParagraph', words: 'speech speed rate change', disabled: settings.speechRate >= SPEEDS.at(-1) && 'This is as fast as it goes.', run: () => quicker(1) },
     { id: 'read-slower', label: 'Read slower', group: 'Read aloud', icon: 'previousParagraph', words: 'speech speed rate change', disabled: settings.speechRate <= SPEEDS[0] && 'This is as slow as it goes.', run: () => quicker(-1) },
     { id: 'timer', label: 'Focus timer', group: 'Study', icon: 'timer', words: 'pomodoro break clock concentrate', run: () => $('timer-panel').showPopover({ source: $('timer') }) },
+    { id: 'study-time', label: 'Study time…', group: 'Study', icon: 'timer', words: 'how long studied hours minutes today week statistics', run: () => showStudyTime() },
     { id: 'settings', label: 'Settings…', key: 'Ctrl+,', group: 'Blad', icon: 'settings', words: 'options preferences configure', run: () => showSettings() },
     { id: 'startup', label: 'How Blad starts…', group: 'Blad', icon: 'settings', words: 'startup behaviour behavior launch session settings', run: () => showSettings('general') },
     { id: 'reading-settings', label: 'Settings for reading aloud…', group: 'Blad', icon: 'settings', words: 'speech voices speed colour highlight', run: () => showSettings('reading') },
@@ -1100,6 +1142,7 @@ window.connectViewer = (frameWindow) => {
   frameWindow.addEventListener('drop', () => take(tab), true);
   frameWindow.addEventListener('focus', () => arrived(tab), true);
   trackTab(frameWindow);
+  noticeUse(frameWindow);
   return {
     file: tab.file,
     settings,

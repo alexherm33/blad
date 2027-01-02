@@ -17,6 +17,7 @@ const VALUES = {
   pinnedSort: [['own', 'name', 'opened'], ['size', null]],
   pinnedPreviews: yesNo,
   rememberCommands: yesNo,
+  studyTime: yesNo,
   linkPreviews: yesNo,
   speechVoices: [[{}, { en: 'Zira', nld: 'Frank' }, many(100)], [null, [], 'x', { EN: 'x' }, { english: 'x' }, { en: 1 }, { en: 'x'.repeat(301) }, many(101)]],
   speechRate: [[0.5, 1, 3], [0.49, 3.1, NaN, Infinity, '1']],
